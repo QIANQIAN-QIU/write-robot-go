@@ -876,6 +876,56 @@ async function setRotateMode(mode) {
 
 /* ───────────────────────── paper rendering ───────────────────────── */
 
+function pageIsRotated(pageIdx) {
+  const mode = num(S.params?.rotate_mode, 0);
+  if (mode === 1) return true;
+  if (mode === 2) return pageIdx % 2 === 0;
+  if (mode === 3) return pageIdx % 2 === 1;
+  return !!S.params?.rotate_180;
+}
+
+// Origin indicators on the paper (mm coordinates in the SVG viewBox):
+// blue cross + axis arrows at the true (0,0) corner, and a red/orange circle
+// with crosshair marking where the pen head must be placed (G92 writing origin).
+function originMarkup(preview) {
+  const sameOrigin = !!(S.boot?.settings?.same_origin_for_rotation);
+  const rotated = pageIsRotated(S.pageIdx || 0) && !sameOrigin;
+  const hLines = arr(preview.template_lines)
+    .filter((l) => l.line_type !== 'vertical')
+    .slice()
+    .sort((a, b) => a.y - b.y);
+  let ox = 20, oy = 20;
+  if (hLines.length) {
+    const line = rotated ? hLines[hLines.length - 1] : hLines[0];
+    ox = rotated ? line.x_end : line.x_start;
+    oy = line.y;
+  }
+  const color = rotated ? '#FFA500' : '#DC3232';
+  const fill = rotated ? 'rgba(255,165,0,0.24)' : 'rgba(220,50,50,0.24)';
+  const tip = rotated ? '旋转书写原点，笔尖放置位置' : '书写原点，笔尖放置位置';
+  const label = rotated ? '旋转原点' : '书写原点';
+  const r = 2.0;
+
+  const up = S.axis?.up || 'Y+', right = S.axis?.right || 'X+';
+  const down = up[0] + (up[1] === '+' ? '-' : '+');
+  const rx = 6, ry = 6, ax = 20, ay = 20;
+  const real = `<g opacity="0.75" font-family="sans-serif">
+    <line x1="${rx - 3}" y1="${ry}" x2="${rx + ax}" y2="${ry}" stroke="#0064FF" stroke-width="0.45"/>
+    <line x1="${rx}" y1="${ry - 3}" x2="${rx}" y2="${ry + ay}" stroke="#0064FF" stroke-width="0.45"/>
+    <path d="M${rx + ax} ${ry}L${rx + ax - 2.5} ${ry - 1.4}L${rx + ax - 2.5} ${ry + 1.4}Z" fill="#0064FF"/>
+    <path d="M${rx} ${ry + ay}L${rx - 1.4} ${ry + ay - 2.5}L${rx + 1.4} ${ry + ay - 2.5}Z" fill="#0064FF"/>
+    <text x="${rx + ax + 1.2}" y="${ry + 1}" fill="#0064FF" font-size="3">${esc(right)}</text>
+    <text x="${rx + 1.2}" y="${ry + ay + 3}" fill="#0064FF" font-size="3">${esc(down)}</text>
+  </g>`;
+  const writing = `<g class="writing-origin"><title>${esc(tip)}</title>
+    <circle cx="${ox}" cy="${oy}" r="${r}" fill="${fill}" stroke="${color}" stroke-width="0.55"/>
+    <line x1="${ox - 1.4}" y1="${oy}" x2="${ox + 1.4}" y2="${oy}" stroke="${color}" stroke-width="0.45"/>
+    <line x1="${ox}" y1="${oy - 1.4}" x2="${ox}" y2="${oy + 1.4}" stroke="${color}" stroke-width="0.45"/>
+    <text x="${ox}" y="${oy - 5}" fill="${color}" font-size="2.8" text-anchor="middle" font-family="sans-serif">${label}</text>
+  </g>`;
+  return real + writing;
+}
+
 function paperSVG(preview, opts = {}) {
   const inkSegments = opts.ink || null, overlay = !!opts.overlay;
   const w = preview.paper_width || 210, h = preview.paper_height || 297;
@@ -903,7 +953,7 @@ function paperSVG(preview, opts = {}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${(w * scale).toFixed(0)}" height="${(h * scale).toFixed(0)}" viewBox="0 0 ${w} ${h}">
     <rect width="${w}" height="${h}" fill="#FFFFFF"/>
     <rect x="12" y="12" width="${w - 24}" height="${h - 24}" fill="none" stroke="#F3F4F6" stroke-width="0.2"/>
-    ${tl}${cl}${rowBand}${glyph}${ink}${inkOverlay}
+    ${tl}${cl}${rowBand}${originMarkup(preview)}${glyph}${ink}${inkOverlay}
   </svg>`;
 }
 
