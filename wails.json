@@ -1,0 +1,17 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "Write Robot Go",
+  "outputfilename": "WriteRobotGo",
+  "frontend:install": "",
+  "frontend:build": "",
+  "frontend:dev:watcher": "",
+  "frontend:dev:serverUrl": "",
+  "author": { "name": "Write Robot", "email": "" },
+  "compiledir": "",
+  "wailsjsdir": "frontend/wailsjs",
+  "version": "1.0.0",
+  "debounceMS": 100,
+  "appargs": "",
+  "appID": "com.writerobot.go",
+  "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+}

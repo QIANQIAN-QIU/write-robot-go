@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>写字机器人 · Go/Wails</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+<div id="shell">
+  <!-- left icon rail -->
+  <aside id="rail">
+    <div class="brand" title="写字机器人">写</div>
+    <div class="rail-spacer"></div>
+    <button class="rail-btn active" data-panel="templates" title="模板库">▤</button>
+    <button class="rail-btn" data-panel="pages" title="页面与文本">▦</button>
+    <button class="rail-btn" data-panel="pen" title="笔迹参数">✎</button>
+    <div class="rail-spacer"></div>
+    <button class="rail-btn" id="btnMenu" title="菜单">☰</button>
+    <button class="rail-btn" id="btnSettings" title="设置中心">⚙</button>
+    <button class="rail-btn" id="btnHelp" title="关于">?</button>
+  </aside>
+
+  <!-- QQ-style side panel -->
+  <aside id="sidePanel">
+    <div class="panel-head">
+      <span id="panelTitle">模板库</span>
+      <span class="panel-sub" id="panelSub">A4 · 210 × 297 mm</span>
+    </div>
+    <div class="panel-body" id="panelBody"></div>
+  </aside>
+
+  <!-- right content column -->
+  <main id="content">
+    <header id="titlebar">
+      <div class="titlebar-left">
+        <span class="doc-icon">写</span>
+        <span class="title-text">写字机器人</span>
+      </div>
+      <div class="win-controls">
+        <button class="win-btn" id="winMin" title="最小化">−</button>
+        <button class="win-btn" id="winMax" title="最大化">□</button>
+        <button class="win-btn danger" id="winClose" title="关闭">×</button>
+      </div>
+    </header>
+
+    <div id="contentHeader">
+      <div class="pill-tabs" id="ribbonTabs">
+        <button class="pill active" data-tab="0">开始</button>
+        <button class="pill" data-tab="1">插入</button>
+        <button class="pill" data-tab="2">设备</button>
+        <button class="pill" data-tab="3">书写</button>
+      </div>
+      <div class="conn-badge" id="connBadge"><i></i><span>未连接</span></div>
+    </div>
+
+    <div id="stripScroll">
+      <div class="command-strip" id="commandStrip"></div>
+    </div>
+
+    <div id="quickBar">
+      <label>字号 <input type="number" id="qFontSize" min="2" max="40" step="0.5" title="默认字体大小 (mm)"> mm</label>
+      <label>行距 <input type="number" id="qLineSpacing" min="2" max="60" step="0.5" title="行距 (mm)"> mm</label>
+      <label>行数 <input type="number" id="qRows" min="1" max="200" step="1" title="每页书写行数"> 行</label>
+      <span class="qb-sep"></span>
+      <span>所选字号</span>
+      <input type="number" id="qSelSize" min="2" max="40" step="0.5" title="框选文字后单独设置字号 (mm)" style="width:54px;height:26px;border:1px solid var(--border);border-radius:5px;padding:0 5px;background:#fff">
+      <button class="btn" id="qSelSizeApply" style="height:26px;padding:0 8px;font-size:11px">应用</button>
+      <button class="btn" id="qSelSizeClear" style="height:26px;padding:0 8px;font-size:11px">清除</button>
+      <span class="qb-sep"></span>
+      <span>所选对齐</span>
+      <div class="seg" id="qSelAlign">
+        <button data-va="2">靠上</button><button data-va="1">居中</button><button data-va="0">靠下</button><button data-va="dist">分散</button><button data-va="clear">清除</button>
+      </div>
+      <span class="qb-sep"></span>
+      <span>行对齐</span>
+      <div class="seg" id="qAlign">
+        <button data-align="0" class="active">左对齐</button>
+        <button data-align="1">居中</button>
+        <button data-align="2">右对齐</button>
+      </div>
+    </div>
+
+    <div id="canvasWrap">
+      <div class="canvas-toolbar">
+        <div style="display:flex;align-items:center;gap:10px">
+          <span class="page-chip" id="pageChip">第 1 页</span>
+          <span class="chip">点击纸面直接输入 · 回车换行 · Tab 制表</span>
+        </div>
+        <div class="zoom-group">
+          <button id="zoomOut" title="缩小">−</button>
+          <span id="zoomLabel">100%</span>
+          <button id="zoomIn" title="放大">+</button>
+          <button id="zoomReset" title="重置缩放">重置</button>
+        </div>
+      </div>
+      <div class="paper-scroll" id="paperScroll">
+        <div class="paper-stage" id="paperStage">
+          <svg id="paperSvg" xmlns="http://www.w3.org/2000/svg"></svg>
+          <textarea id="paperInput" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="纸面文字输入"></textarea>
+        </div>
+      </div>
+      <div id="tableDock" class="hidden"></div>
+    </div>
+
+    <footer id="statusbar">
+      <span id="stFont">字体: —</span>
+      <span id="stChars">字符: 0</span>
+      <span id="stSegments">笔画段: 0</span>
+      <span id="stInk">墨迹: 0.0 mm</span>
+      <span class="grow"></span>
+      <span id="stStatus">就绪</span>
+    </footer>
+  </main>
+</div>
+
+<!-- modal container -->
+<div id="modalRoot" class="hidden"></div>
+<div id="toast" class="hidden"></div>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# Build outputs (executables, WebView2 cache, local runtime data)
+/build/
+/installer/output/
+
+# Portable runtime data & proprietary font assets (never commit)
+*.gfont
+*.db
+*.db-shm
+*.db-wal
+setting.ini
+font.json
+char_sizes.json
+char_align.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

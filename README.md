@@ -1,0 +1,178 @@
+# 写字机器人 Go 版 · Write Robot Go
+
+用 **Go 1.26 + Wails v2 + WebView2** 复刻的 Windows 桌面写字机器人应用，完整承接原 PySide6 版「文字 → 排版 → .gfont 字形轨迹 → GRBL G-code → 串口书写」全链路，并在交互体验上向 Word 靠齐。
+
+**绿色软件**：所有配置、字体、数据库都放在 `WriteRobotGo.exe` 所在目录，不向 `%APPDATA%`、用户主目录或注册表写入运行数据。
+
+---
+
+## 核心特性
+
+### 纸面编辑（Word 式）
+- 直接点纸面任意一行输入；点击已有文字下方的空行会自动补行并落光标。
+- 原生输入法（IME）友好：组合期间冻结光标与选区，拼音不会把光标推到后面的空行。
+- 框选、拖选、双击选行、复制粘贴、`Tab` 制表、回车换行；失焦或调整字号后蓝色选区仍保留。
+- `Ctrl + 滚轮` 缩放纸面；主页快捷条提供字号、行距、每页行数、行对齐、逐字字号、所选文字对齐（靠上 / 居中 / 靠下 / 分散）。
+- 多页独立：输入、切页、设置均返回**当前页**预览，页面之间不串台。
+
+### 排版与字形引擎（`internal/engine`）
+- `.gfont` 解析与写出：QQ TEA 16 轮 CBC 解密、Java UTF 元数据、ZIP 字形包、贝塞尔曲线采样。
+- 与 Python 版一致的随机流：MT19937（`pymath`）与 `_randbelow` / `getrandbits` 语义，支持逐字节 G-code 对照。
+- 统一行定义契约：相邻横线之间成行，屏幕预览与 G-code 共用同一 `ProcessedChar.segments`，杜绝"所见非所写"。
+- 横线本、方格纸、表格、自由绘制线条；表格支持合并单元格、对齐与字号钳制；长文本软换行与自动分页。
+- **标点特殊处理**（缩放 + 顶/中/底对齐）在横线、方格、表格三种模式均生效，且优先于主页「所选对齐」。默认所有标点缩放倍率为 `1.0`。
+- 逐字字号、逐字垂直对齐、分散对齐、字符微调、混排字体回退、缺字替换、旋转页面、坐标轴映射。
+
+### 设备、书写与验证
+- GRBL 串口连接（Win32 `CreateFile`，注册表枚举端口，毫秒级刷新）、`ok` 流控、超时保护、Jog / 回零 / 设原点 / 复位 / 续写。
+- 34 项 GRBL `$$` 固件参数读写、`.wrd` / `.json` / `.txt` 项目导入导出、G-code / 轨迹 / 日志导出。
+- `cmd/serialsim` 虚拟 GRBL 设备：TCP（`tcp://127.0.0.1:2323`）或 COM，接收全部下行数据，绘制 `drawing.png`，输出 `received.nc`、`segments.json` 与 `report.txt`，自动检查出界和笔迹偏差。
+- `cmd/verify` 用于 Python/Go G-code 逐字节对照。
+
+---
+
+## 目录结构
+
+```
+go-wails/
+├── main.go                    # Wails 入口，嵌入式前端资源与 WebView2 配置
+├── app*.go                    # 应用控制器：Bootstrap / 预览 / 软换行 / 设备 / 文件
+├── internal/
+│   ├── engine/                # 排版、字体、G-code、GRBL、串口、规则、固件
+│   │   ├── gfont.go           # .gfont 加解密与解析
+│   │   ├── pipeline.go        # 统一排版管线（预览与 G-code 共用）
+│   │   ├── table_layout.go    # 表格排版
+│   │   ├── rowdefs.go         # 行定义与多页行坐标
+│   │   ├── grbl.go            # GRBL 协议与发送状态机
+│   │   ├── serial_windows.go  # Win32 串口
+│   │   ├── pymath/rand.go     # Python MT19937 兼容
+│   │   └── settings.go        # 绿色路径与 setting.ini
+│   └── store/store.go         # SQLite 模板 / 线条 / 预设（modernc.org/sqlite）
+├── frontend/                  # 纯静态 HTML / CSS / JS，无 npm 构建步骤
+│   ├── index.html
+│   ├── style.css
+│   ├── app.js
+│   └── wailsjs/               # 由 wails generate module 生成的绑定
+├── cmd/
+│   ├── serialsim/             # 串口 / TCP 模拟器与笔迹绘图校验
+│   └── verify/                # Python/Go G-code 对照工具
+├── tools/py_parity.py         # Python 侧对照脚本
+├── installer/WriteRobotGo.iss # Inno Setup 安装脚本
+└── go.mod / go.sum / wails.json
+```
+
+---
+
+## 环境要求
+
+- Windows x64
+- [Go 1.26+](https://go.dev/dl/)（纯 Go 依赖，无需 cgo）
+- [Wails v2 CLI](https://wails.io/docs/gettingstarted/installation/)（v2.17.5）
+- Microsoft Edge WebView2 Runtime（或带有内嵌 WebView2 内核的 Edge）
+- 可选：[Inno Setup 6](https://jrsoftware.org/isinfo.php)（仅打包安装程序时需要）
+
+---
+
+## 构建与运行
+
+前端为纯静态资源，通过 `//go:embed all:frontend` 嵌入二进制，**不需要 npm install / npm run build**。
+
+```bash
+cd go-wails
+
+# 构建主程序（输出 build/bin/WriteRobotGo.exe）
+wails build -o WriteRobotGo.exe
+
+# 构建串口模拟器
+go build -o build/bin/serialsim.exe ./cmd/serialsim
+
+# 直接运行测试与静态检查
+go test ./...
+go vet ./...
+```
+
+> 若 `wails` 找不到 `go`，把 Go 的 `bin` 目录加入 `PATH`（默认安装为 `C:\Program Files\Go\bin` 或 `E:\ProgramFiles\go\bin`）。
+
+### 打包安装程序（可选）
+
+```bash
+"E:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer/WriteRobotGo.iss
+```
+
+脚本将主程序打到 `installer/output/WriteRobotGo_Setup.exe`，可选创建桌面快捷方式，安装目录含 `font/` 子目录；卸载时不删除用户字体。
+
+---
+
+## 使用说明
+
+1. **加载字体**：可从任意路径选择 `.gfont`，软件会自动复制一份到 `<exe>/font/`，支持在字体列表中删除。
+2. **直接打字**：点击纸面任意行即可输入；点击下面的空行会补齐换行并定位。
+3. **主页快捷条**：字号、行距、每页行数、行对齐、所选字号、所选对齐；按住 `Ctrl` 滚动鼠标滚轮缩放。
+4. **标点规则**：设置中心 →「标点」，可为每个标点单独设置缩放倍数与垂直对齐；默认全部为 `1.0`。
+5. **连接设备**：「连接设备」选 USB 转串口对应的 COM 口（115200），或连本机模拟器 `tcp://127.0.0.1:2323`。
+6. **书写**：生成 G-code 后可预览笔迹、检查出界与偏差，再发送到 GRBL。
+
+### 绿色软件文件位置
+
+全部位于 `WriteRobotGo.exe` 同级目录，可在设置中心查看：
+
+| 文件 / 目录 | 用途 |
+|---|---|
+| `setting.ini` | 主配置（Python configparser 兼容） |
+| `font.json` | 字符微调 |
+| `char_sizes.json` | 逐字字号 |
+| `char_align.json` | 逐字垂直对齐与分散区间 |
+| `write_robot.db` | SQLite：模板、线条、预设 |
+| `font/` | 用户导入的 `.gfont` 字体 |
+| `.webview2/` | WebView2 本地数据 |
+
+---
+
+## 串口排障
+
+- **选对端口**：Windows 上 `COM3` / `COM4` 经常是蓝牙虚拟串口（设备路径含 `BthModem`），打开会报 `Access is denied` 或「信号灯超时」。请在设备管理器 →「端口 (COM 和 LPT)」找带 `USB-SERIAL` / `CH340` / `PL2303` 的 COM 号；软件现在会在误选蓝牙端口时直接给出提示。
+- **端口被占用**：关闭原版 Python 程序、串口助手或其它写字机器人窗口，必要时重新插拔 USB。
+
+---
+
+## 验证工具
+
+### 1. 模拟器端到端校验
+
+```bash
+# 终端 1：启动虚拟 GRBL 设备（监听 TCP 2323，输出到本地目录）
+serialsim.exe -addr 127.0.0.1:2323 -out ./sim_output
+
+# 在软件「连接设备」中点「连接本机串口模拟器」，发送 G-code
+```
+
+模拟器会把收到的全部数据保存为 `received.nc`，按 G-code 复现笔迹绘制 `drawing.png`，并与预期预览线段（`-expected segments.json`）比对，输出 `report.txt`（笔画数、墨迹长度、出界点数、最大偏差）。
+
+离线模式（直接验一份 G-code 文件）：
+
+```bash
+serialsim.exe -gcode path/to/out.nc -out ./sim_output -expected segments.json
+```
+
+### 2. Python / Go 排版一致性对照
+
+```bash
+go run ./cmd/verify -font path/to/font.gfont -text "写字机器人" -segments-json segments.json -out go.nc
+python tools/py_parity.py --font path/to/font.gfont --text "写字机器人" --gcode go.nc
+```
+
+多组典型场景（横线、方格、软换行、表格、旋转坐标轴）的 G-code 已做到逐字节一致。
+
+---
+
+## 与 Python 原版的关系
+
+本仓库仅包含 **Go / Wails 复刻版**。排版契约、随机流、行定义、G-code 生成均以原 PySide6 版为基准做了逐字节对照验证；部分交互（Word 式纸面输入、逐字字号与对齐、多页光标、蓝色选区保留、绿色目录约定）在复刻基础上做了增强。
+
+> 字体文件（`.gfont`）含用户自有字形资源，未随源码提交；请自行把字体放到 `<exe>/font/` 目录后使用。Go 单元测试若需要示例字体，可将其放在仓库上级目录的 `gfont/` 下，或通过 `WR_TEST_FONT` 指定。
+
+---
+
+## 许可
+
+源码按仓库声明使用；第三方依赖见 `go.mod`（Wails v2、golang.org/x/sys、modernc.org/sqlite 等各自遵循其上游许可证）。导入的 `.gfont` 字体版权归各自所有者所有。
