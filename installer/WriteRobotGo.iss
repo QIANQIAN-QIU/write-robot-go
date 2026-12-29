@@ -28,7 +28,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Name: "chinese"; MessagesFile: "E:\Program Files (x86)\Inno Setup 6\Languages\chinese.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加图标："; Flags: unchecked
+Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加图标："
 
 [Dirs]
 Name: "{app}\font"; Flags: uninsneveruninstall

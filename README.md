@@ -8,7 +8,12 @@
 
 ## 下载预编译程序
 
-[GitHub Releases](https://github.com/QIANQIAN-QIU/write-robot-go/releases) 提供 Windows x64 免安装的 `WriteRobotGo.exe`。下载后放到任意目录直接运行，把 `.gfont` 字体放进同目录的 `font/` 文件夹即可（软件也支持从任意路径导入并自动复制到 `font/`）。
+[GitHub Releases](https://github.com/QIANQIAN-QIU/write-robot-go/releases) 提供 Windows x64 安装程序与绿色程序，二选一：
+
+- **`WriteRobotGo_Setup.exe`（推荐）**：双击安装，自动创建桌面快捷方式、开始菜单项和安装目录下的 `font/` 文件夹，装完即可使用。
+- **`WriteRobotGo.exe`（绿色免安装）**：下载后放到任意目录直接运行，软件会在 exe 同级创建 `font/` 等配置目录；把 `.gfont` 字体放进去，或在软件中从任意路径导入（会自动复制到 `font/`）。
+
+两种形式均为绿色数据策略：所有配置、字体与数据库都在程序所在目录，不写入 `%APPDATA%` 或用户主目录。
 
 ---
 
