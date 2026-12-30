@@ -517,8 +517,8 @@ func (a *App) StartWritingSelection(pageIdx int, mode string, selStart, selEnd i
 	if err != nil {
 		return err
 	}
-	a.setWritingOriginInternal()
-	return a.grbl.StartSend(strings.Split(res.GCode, "\n"))
+	ox, oy := a.setWritingOriginInternal()
+	return a.grbl.StartSend(shiftGCodeToOrigin(res.GCode, ox, oy))
 }
 
 // mapOffsetsToCharIndex converts rune offsets into pipeline char_index values

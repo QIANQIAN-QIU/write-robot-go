@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"fmt"
 	"math"
 	"net"
 	"sync"
@@ -835,7 +834,9 @@ func TestStartWritingAutoAlignsOrigin(t *testing.T) {
 	got := append([]string(nil), recv...)
 	mu.Unlock()
 	origin := a.GetWritingOrigin()
-	want := fmt.Sprintf("G92 X%.2f Y%.2f Z0.00", origin["x"], origin["y"])
+	// The work origin must stay on the pen spot: G92 zeroes the frame instead
+	// of baking the page margin into it, otherwise 回设备原点 jumps one margin.
+	const want = "G92 X0 Y0 Z0"
 	idx := -1
 	for i, l := range got {
 		if l == want {
@@ -844,16 +845,42 @@ func TestStartWritingAutoAlignsOrigin(t *testing.T) {
 		}
 	}
 	if idx < 0 {
-		t.Fatalf("missing auto origin alignment %q", want)
+		t.Fatalf("missing auto origin zeroing %q", want)
 	}
 	for i := 0; i < idx; i++ {
 		if strings.HasPrefix(got[i], "G0 ") || strings.HasPrefix(got[i], "G1 ") {
 			t.Fatalf("motion %q sent before origin alignment G92", got[i])
 		}
 	}
-	// After finishing, "收笔归位" must return to the page start (the writing
-	// origin), not to absolute (0,0) which is one margin away.
-	wantHome := fmt.Sprintf("G0 X%.2f Y%.2f", origin["x"], origin["y"])
+	// Motion coordinates are shifted by the writing origin (page margin).
+	g0, err := a.GenerateGCode(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawFirst := ""
+	for _, l := range strings.Split(g0.GCode, "\n") {
+		if strings.HasPrefix(l, "G0 X") {
+			rawFirst = l
+			break
+		}
+	}
+	if rawFirst == "" {
+		t.Fatal("generated gcode has no G0 X move")
+	}
+	wantFirst := shiftGCodeToOrigin(rawFirst, origin["x"], origin["y"])[0]
+	foundFirst := false
+	for _, l := range got {
+		if l == wantFirst {
+			foundFirst = true
+			break
+		}
+	}
+	if !foundFirst {
+		t.Fatalf("shifted motion %q not streamed", wantFirst)
+	}
+	// After finishing, "收笔归位" must return to work (0,0) — the pen start spot
+	// and the device origin, not a page-margin offset away.
+	const wantHome = "G0 X0 Y0"
 	foundHome := false
 	homeDeadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(homeDeadline) && !foundHome {
@@ -870,6 +897,6 @@ func TestStartWritingAutoAlignsOrigin(t *testing.T) {
 		}
 	}
 	if !foundHome {
-		t.Fatalf("finished job did not return to writing origin %q", wantHome)
+		t.Fatalf("finished job did not return to the work origin %q", wantHome)
 	}
 }

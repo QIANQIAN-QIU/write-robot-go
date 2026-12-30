@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"writerobot/internal/engine"
@@ -202,7 +204,7 @@ func (a *App) GetWritingOrigin() map[string]float64 {
 	return map[string]float64{"x": x, "y": y}
 }
 
-// SetWritingOrigin sets the current pen position as the writing origin via G92.
+// SetWritingOrigin sets the current pen position as the work origin via G92.
 func (a *App) SetWritingOrigin() (map[string]float64, error) {
 	if !a.grbl.IsConnected() {
 		return nil, fmt.Errorf("设备未连接，无法设置书写原点")
@@ -210,8 +212,8 @@ func (a *App) SetWritingOrigin() (map[string]float64, error) {
 	if a.grbl.IsSending() {
 		return nil, fmt.Errorf("正在书写中，请先停止书写再设置书写原点")
 	}
-	x, y := a.setWritingOriginInternal()
-	return map[string]float64{"x": x, "y": y}, nil
+	a.setWritingOriginInternal()
+	return map[string]float64{"x": 0, "y": 0}, nil
 }
 
 func (a *App) setWritingOriginInternal() (float64, float64) {
@@ -219,11 +221,16 @@ func (a *App) setWritingOriginInternal() (float64, float64) {
 	x, y := a.writingOriginLocked(a.currentPageIdx)
 	a.writingOriginSet = true
 	a.mu.Unlock()
-	a.grbl.SetOriginAt(x, y, 0.0)
+	// Define the pen's current spot as the work origin (0,0,0). The page margin
+	// is removed from the G-code instead of being baked into the work coordinate
+	// system, so the device origin and the writing start stay the same physical
+	// point (回设备原点 / 设设备原点 no longer jump by one page margin).
+	a.grbl.SetOrigin()
 	return x, y
 }
 
-// GotoWritingOrigin lifts the pen and moves back to the writing origin.
+// GotoWritingOrigin lifts the pen and moves back to the work origin, which is
+// anchored at the spot where the current/last job started.
 func (a *App) GotoWritingOrigin() (map[string]float64, error) {
 	if !a.grbl.IsConnected() {
 		return nil, fmt.Errorf("设备未连接，无法回书写原点")
@@ -231,13 +238,10 @@ func (a *App) GotoWritingOrigin() (map[string]float64, error) {
 	if a.grbl.IsSending() {
 		return nil, fmt.Errorf("正在书写中，请先停止书写再回书写原点")
 	}
-	a.mu.Lock()
-	x, y := a.writingOriginLocked(a.currentPageIdx)
-	a.mu.Unlock()
 	_, _ = a.grbl.SendLine("G0 Z0.0")
-	_, _ = a.grbl.SendLine(fmt.Sprintf("G0 X%.2f Y%.2f", x, y))
-	a.grbl.SetPos(x, y, 0.0)
-	return map[string]float64{"x": x, "y": y}, nil
+	_, _ = a.grbl.SendLine("G0 X0 Y0")
+	a.grbl.SetPos(0, 0, 0)
+	return map[string]float64{"x": 0, "y": 0}, nil
 }
 
 // IsWritingOriginSet reports whether the writing origin has been set this session.
@@ -278,11 +282,11 @@ func (a *App) StartWriting(pageIdx int) error {
 	if err != nil {
 		return err
 	}
-	// Map the current pen position (device origin) to the page start so the
-	// job begins right under the pen head instead of being shifted by one
-	// page margin (previously first row landed two rows lower).
-	a.setWritingOriginInternal()
-	return a.grbl.StartSend(strings.Split(res.GCode, "\n"))
+	// Anchor the work origin at the pen's current position and stream the page
+	// G-code relative to the page writing origin, so the pen starts writing
+	// right under the pen head and the work origin stays on the device origin.
+	ox, oy := a.setWritingOriginInternal()
+	return a.grbl.StartSend(shiftGCodeToOrigin(res.GCode, ox, oy))
 }
 
 // StartWritingRange streams G-code for [startChar, endChar) on a page (continuation).
@@ -298,8 +302,8 @@ func (a *App) StartWritingRange(pageIdx, startChar, endChar int) error {
 	if err != nil {
 		return err
 	}
-	a.setWritingOriginInternal()
-	return a.grbl.StartSend(strings.Split(res.GCode, "\n"))
+	ox, oy := a.setWritingOriginInternal()
+	return a.grbl.StartSend(shiftGCodeToOrigin(res.GCode, ox, oy))
 }
 
 // PauseWriting pauses the active stream.
@@ -317,20 +321,49 @@ func (a *App) StopWriting() {
 	a.grbl.SetPos(a.grbl.GetStatus().X, a.grbl.GetStatus().Y, a.grbl.GetStatus().Z)
 }
 
-// returnToOriginAfterWrite lifts the pen and returns to the page start (the
-// physical spot where the pen head was placed = device origin). G92 aligned
-// that spot to writingOriginLocked(), so moving to (0,0) would land one page
-// margin away from where writing actually began.
+// returnToOriginAfterWrite lifts the pen and returns to the work origin (0,0)
+// after a normally completed job (finish_action = "home"). The work origin is
+// anchored at the pen head's spot when the job started, so this is exactly the
+// same physical point as 设备原点 (回设备原点).
 func (a *App) returnToOriginAfterWrite() {
 	if !a.grbl.IsConnected() || a.grbl.IsSending() {
 		return
 	}
-	a.mu.Lock()
-	x, y := a.writingOriginLocked(a.currentPageIdx)
-	a.mu.Unlock()
 	_, _ = a.grbl.SendLine("G0 Z0.0")
-	_, _ = a.grbl.SendLine(fmt.Sprintf("G0 X%.2f Y%.2f", x, y))
-	a.grbl.SetPos(x, y, 0)
+	_, _ = a.grbl.SendLine("G0 X0 Y0")
+	a.grbl.SetPos(0, 0, 0)
+}
+
+var reShiftXY = regexp.MustCompile(`[XY]-?\d+(?:\.\d+)?`)
+
+// shiftGCodeToOrigin rewrites X/Y words of absolute motion lines (G0/G1) by
+// subtracting the page-frame writing origin (ox, oy), so the stream's (0,0)
+// coincides with the physical pen start / device origin.
+func shiftGCodeToOrigin(gcode string, ox, oy float64) []string {
+	lines := strings.Split(gcode, "\n")
+	for i, raw := range lines {
+		t := strings.TrimSpace(raw)
+		if !strings.HasPrefix(t, "G0") && !strings.HasPrefix(t, "G1") {
+			lines[i] = raw
+			continue
+		}
+		lines[i] = reShiftXY.ReplaceAllStringFunc(t, func(tok string) string {
+			v, err := strconv.ParseFloat(tok[1:], 64)
+			if err != nil {
+				return tok
+			}
+			if tok[0] == 'X' {
+				v -= ox
+			} else {
+				v -= oy
+			}
+			if math.Abs(v) < 0.005 {
+				v = 0
+			}
+			return fmt.Sprintf("%s%.2f", tok[:1], v)
+		})
+	}
+	return lines
 }
 
 /* ───────────────────────── helpers ───────────────────────── */
