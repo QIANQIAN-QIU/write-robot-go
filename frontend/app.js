@@ -253,13 +253,25 @@ function syncPaperInput(fullCaretRune = null, fullEndRune = null) {
   ta.style.fontSize = lh + 'px';
   ta.style.lineHeight = lh + 'px';
   const slice = pageTextSlice();
-  const samePage = ta.value === slice;
-  const { start } = pageTextBounds();
-  const caret = fullCaretRune !== null ? fullCaretRune : (samePage ? taToFullRune(ta, ta.selectionStart ?? 0) : start);
-  const end = fullEndRune !== null ? fullEndRune : (samePage ? taToFullRune(ta, ta.selectionEnd ?? (ta.selectionStart ?? 0)) : start);
-  ta.value = slice;
-  ta.selectionStart = fullRuneToTa(caret);
-  ta.selectionEnd = fullRuneToTa(end);
+  const valueChanged = ta.value !== slice;
+  if (valueChanged) {
+    // Only replace the textarea content when the displayed page really changed
+    // (page switch / external edit). Never rewrite it while the user is typing
+    // or pressing Enter, which would reset the caret and eat newlines.
+    ta.value = slice;
+  }
+  if (fullCaretRune !== null) {
+    ta.selectionStart = fullRuneToTa(fullCaretRune);
+    ta.selectionEnd = fullEndRune !== null ? fullRuneToTa(fullEndRune) : ta.selectionStart;
+  } else if (valueChanged) {
+    const { start } = pageTextBounds();
+    ta.selectionStart = fullRuneToTa(start);
+    ta.selectionEnd = ta.selectionStart;
+  } else {
+    const len = ta.value.length;
+    if (ta.selectionStart > len) ta.selectionStart = len;
+    if (ta.selectionEnd > len) ta.selectionEnd = len;
+  }
 }
 
 function laidOutChars() {
@@ -329,6 +341,7 @@ if (paperInput) {
     const starts = arr(S.preview?.row_starts);
     const maxLine = starts.length ? starts[starts.length - 1].line : -1;
     e.preventDefault();
+    paperInput.focus(); // focus immediately; async padding below must not lose it
     // Allow clicking any empty row below the existing text: pad newlines so
     // the caret really lands on that row (Word-like click-anywhere typing).
     if (targetLine > maxLine) {
@@ -472,7 +485,6 @@ function updatePaperOverlay() {
   // down into blank rows, so keep the last correct caret/selection until the
   // fresh preview arrives (renderPreview calls updatePaperOverlay again).
   if (_composing) return;
-  if (S.preview && typeof S.preview.text === 'string' && S.preview.text !== S.text) return;
   updatePaperSelection();
   updatePaperCaret();
 }
