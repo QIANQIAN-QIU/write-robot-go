@@ -434,8 +434,10 @@ function updatePaperSelection() {
     r.setAttribute('rx', '0.5');
     g.appendChild(r);
   }
-  const firstPath = svg.querySelector('path');
-  if (firstPath) svg.insertBefore(g, firstPath);
+  // Insert below the glyph strokes only; never target the origin-axis <path>
+  // nested inside its own <g> (insertBefore requires a direct child).
+  const glyphPath = svg.querySelector('#paperGlyph');
+  if (glyphPath && glyphPath.parentNode === svg) svg.insertBefore(g, glyphPath);
   else svg.appendChild(g);
 }
 
@@ -940,7 +942,7 @@ function paperSVG(preview, opts = {}) {
   }).join('');
   const segs = arr(preview.segments);
   const d = segs.map((s) => `M${s.x1.toFixed(2)} ${s.y1.toFixed(2)}L${s.x2.toFixed(2)} ${s.y2.toFixed(2)}`).join('');
-  const glyph = d ? `<path d="${d}" fill="none" stroke="#1A1A1A" stroke-width="0.28" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+  const glyph = d ? `<path id="paperGlyph" d="${d}" fill="none" stroke="#1A1A1A" stroke-width="0.28" stroke-linecap="round" stroke-linejoin="round"/>` : '';
   let ink = '', inkOverlay = '';
   if (inkSegments && arr(inkSegments).length) {
     const id = arr(inkSegments).map((s) => `M${s.x1.toFixed(2)} ${s.y1.toFixed(2)}L${s.x2.toFixed(2)} ${s.y2.toFixed(2)}`).join('');
