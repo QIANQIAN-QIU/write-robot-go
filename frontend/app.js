@@ -325,9 +325,17 @@ function setPaperSelection(startRune, endRune) {
 const paperInput = $('#paperInput');
 if (paperInput) {
   paperInput.addEventListener('pointerdown', async (e) => {
+    if (e.button !== 0 && e.button !== 2) return;
     const svg = $('#paperSvg');
     const defs = arr(S.preview?.row_defs);
     if (!svg || !defs.length) return;
+    // Right click with an existing selection keeps it (so 复制/剪切 work on it);
+    // right click elsewhere moves the insertion point like Word does.
+    if (e.button === 2 && paperInput.selectionEnd > paperInput.selectionStart) {
+      e.preventDefault(); // Chromium's default right-mousedown collapses the selection
+      paperInput.focus();
+      return;
+    }
     const rect = svg.getBoundingClientRect();
     const my = (e.clientY - rect.top) / (MM_PX * S.zoom);
     const perPage = Math.max(1, num(S.preview?.rows_per_page, defs.length));
@@ -355,8 +363,10 @@ if (paperInput) {
     if (off === null) return;
     syncPaperInput(off, off);
     paperInput.focus();
-    _dragSelect = true;
-    _dragAnchor = off;
+    if (e.button === 0) {
+      _dragSelect = true;
+      _dragAnchor = off;
+    }
     setPaperSelection(off, off);
   });
   paperInput.addEventListener('pointermove', (e) => {
@@ -376,7 +386,135 @@ if (paperInput) {
     const line = chars.filter((c) => c.line === cur.line);
     setPaperSelection(line[0].index, line[line.length - 1].index + 1);
   });
+  paperInput.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    showPaperCtxMenu(e.clientX, e.clientY);
+  });
+  const stage = $('#paperStage');
+  if (stage) stage.addEventListener('contextmenu', (e) => {
+    if (e.target && e.target.id === 'paperInput') return;
+    e.preventDefault();
+    showPaperCtxMenu(e.clientX, e.clientY);
+  });
 }
+
+/* ───────────────────────── paper right-click menu ───────────────────────── */
+
+function paperCtxEl() {
+  let menu = document.getElementById('paperCtxMenu');
+  if (!menu) {
+    menu = document.createElement('div');
+    menu.id = 'paperCtxMenu';
+    menu.className = 'ctx-menu hidden';
+    document.body.appendChild(menu);
+  }
+  return menu;
+}
+
+function hidePaperCtxMenu() {
+  const menu = document.getElementById('paperCtxMenu');
+  if (menu) menu.classList.add('hidden');
+}
+
+async function clipWriteText(text) {
+  try {
+    if (window.runtime && typeof window.runtime.ClipboardSetText === 'function') {
+      await RT.ClipboardSetText(text);
+      return true;
+    }
+  } catch (_) {}
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+async function clipReadText() {
+  try {
+    if (window.runtime && typeof window.runtime.ClipboardGetText === 'function') {
+      const t = await RT.ClipboardGetText();
+      if (typeof t === 'string') return t;
+    }
+  } catch (_) {}
+  try {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      const t = await navigator.clipboard.readText();
+      if (typeof t === 'string') return t;
+    }
+  } catch (_) {}
+  return null;
+}
+
+function paperCtxReplaceSelection(text) {
+  const el = $('#paperInput');
+  if (!el) return;
+  el.focus();
+  insertAtSelection(el, text);
+}
+
+function showPaperCtxMenu(x, y) {
+  const el = $('#paperInput');
+  const menu = paperCtxEl();
+  const hasSel = !!(el && el.selectionEnd > el.selectionStart);
+  const items = [
+    { id: 'cut', label: '剪切', key: 'Ctrl+X', disabled: !hasSel },
+    { id: 'copy', label: '复制', key: 'Ctrl+C', disabled: !hasSel },
+    { id: 'paste', label: '粘贴', key: 'Ctrl+V', disabled: false },
+    { id: 'delete', label: '删除', key: 'Del', disabled: !hasSel },
+    { sep: true },
+    { id: 'selectAll', label: '全选', key: 'Ctrl+A', disabled: false },
+  ];
+  menu.innerHTML = items.map((it) => {
+    if (it.sep) return '<div class="ctx-sep"></div>';
+    return `<button data-ctx="${it.id}" ${it.disabled ? 'disabled' : ''}><span>${it.label}</span><span class="key">${it.key}</span></button>`;
+  }).join('');
+  menu.querySelectorAll('button[data-ctx]').forEach((btn) => {
+    btn.addEventListener('click', async (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const act = btn.dataset.ctx;
+      hidePaperCtxMenu();
+      const inp = $('#paperInput');
+      if (!inp) return;
+      inp.focus();
+      if (act === 'copy' || act === 'cut') {
+        const text = inp.value.slice(inp.selectionStart ?? 0, inp.selectionEnd ?? 0);
+        if (!text) return;
+        const ok = await clipWriteText(text);
+        if (!ok) { toast('复制失败：无法访问剪贴板'); return; }
+        if (act === 'cut') paperCtxReplaceSelection('');
+      } else if (act === 'paste') {
+        const text = await clipReadText();
+        if (text === null) { toast('粘贴失败：无法读取剪贴板，请用 Ctrl+V'); return; }
+        paperCtxReplaceSelection(String(text).replace(/\r\n?/g, '\n'));
+      } else if (act === 'delete') {
+        paperCtxReplaceSelection('');
+      } else if (act === 'selectAll') {
+        inp.select();
+        updatePaperOverlay();
+        syncSelectedSize();
+      }
+    });
+  });
+  menu.classList.remove('hidden');
+  const w = menu.offsetWidth || 150, h = menu.offsetHeight || 180;
+  const left = Math.max(4, Math.min(x, window.innerWidth - w - 4));
+  const top = Math.max(4, Math.min(y, window.innerHeight - h - 4));
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+  updatePaperOverlay();
+}
+
+document.addEventListener('pointerdown', (e) => {
+  const menu = document.getElementById('paperCtxMenu');
+  if (menu && !menu.classList.contains('hidden') && !menu.contains(e.target)) hidePaperCtxMenu();
+}, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hidePaperCtxMenu(); });
+window.addEventListener('blur', hidePaperCtxMenu);
+$('#paperScroll')?.addEventListener('scroll', hidePaperCtxMenu, { passive: true });
 
 function clearPaperCaretOnly() {
   const old = $('#paperCaret');
@@ -408,18 +546,26 @@ function caretCoords(roff, chars, fontSize) {
   // indices must never drag it onto a different page's row.
   const starts = arr(S.preview?.row_starts).filter(
     (rs) => rs.page_idx === undefined || rs.page_idx === S.pageIdx);
-  let rowX = 25, rowY = 25;
+  // The row that owns `roff` is the last row whose start offset <= roff.
+  // Previously any position past the last typed glyph (Enter at line end, or a
+  // click on an empty row) fell back to the previous character's coordinates,
+  // which pinned the caret to the last written row — it looked like Enter and
+  // click-anywhere were dead once the document had text.
+  let row = null;
   for (const rs of starts) {
-    if (rs.offset <= roff) { rowX = rs.x; rowY = rs.y; }
+    if (rs.offset <= roff) row = rs;
     else break;
   }
-  // chars is already restricted to the displayed page, so its real coordinates
-  // take priority over row_starts (which only carry an approximate row X/Y).
-  const next = chars.find((c) => c.index === roff);
-  if (next) return { x: next.x - 0.6, y: next.y };
-  const prev = chars.filter((c) => c.index < roff).pop();
-  if (prev) return { x: prev.x + (prev.width || fontSize) + 0.6, y: prev.y };
-  return { x: rowX - 0.6, y: rowY };
+  if (row) {
+    const rowChars = chars.filter((c) => c.line === row.line);
+    if (!rowChars.length || roff <= row.offset) return { x: row.x - 0.6, y: row.y };
+    const next = rowChars.find((c) => c.index === roff);
+    if (next) return { x: next.x - 0.6, y: next.y };
+    const prev = rowChars.filter((c) => c.index < roff).pop();
+    if (prev) return { x: prev.x + (prev.width || fontSize) + 0.6, y: prev.y };
+    return { x: row.x - 0.6, y: row.y };
+  }
+  return { x: 25, y: 25 };
 }
 
 // Selection highlight is independent of focus: clicking another control or
