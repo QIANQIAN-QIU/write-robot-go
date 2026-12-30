@@ -785,12 +785,14 @@ const STRIPS = [
     ['续写选中及后', '➡', () => continueWriting('selected_after'), ''],
     ['续写当前及后', '↪', () => continueWriting('cursor_after'), ''],
     ['暂停', '⏸', () => API.PauseWriting(), ''],
-    ['继续', '▶', () => API.ResumeWriting(), ''],
+    ['继续', '▶', resumeWriting, ''],
     ['停止', '⏹', stopWriting, 'danger'],
     ['不旋转', '0°', () => setRotateMode(0), 'r0'],
     ['整体旋转', '↻', () => setRotateMode(1), 'r1'],
     ['奇数页', '1·3', () => setRotateMode(2), 'r2'],
     ['偶数页', '2·4', () => setRotateMode(3), 'r3'],
+    ['写完回原点', '⌂', () => setFinishAction('home'), 'fh'],
+    ['写完不动', '■', () => setFinishAction('stay'), 'fs'],
   ],
 ];
 
@@ -804,6 +806,9 @@ function renderStrip() {
       const gi = ci * 5 + idx;
       let extra = '';
       if (cls === `r${S.params.rotate_mode}`) extra = 'checked';
+      const finishAct = S.boot?.settings?.finish_action || 'home';
+      if (cls === 'fh' && finishAct !== 'stay') extra = 'checked';
+      if (cls === 'fs' && finishAct === 'stay') extra = 'checked';
       if (['primary', 'danger'].includes(cls)) extra = cls;
       return `<button class="cmd-btn ${extra}" data-cmd="${S.activeTab}-${gi}"><span class="ico">${ico}</span><span>${label}</span></button>`;
     }).join('')}</div>`).join('');
@@ -1141,6 +1146,21 @@ async function startWriting() {
   catch (e) { toast(String(e)); }
 }
 async function stopWriting() { try { await API.StopWriting(); toast('已停止'); } catch (e) { toast(String(e)); } }
+async function resumeWriting() {
+  try {
+    await API.ResumeWriting();
+    S.device = { ...(S.device || {}), paused: false, sending: true };
+    toast('继续书写');
+  } catch (e) { toast(String(e)); }
+}
+async function setFinishAction(act) {
+  try {
+    await API.SetAppSetting('finish_action', act);
+    if (S.boot?.settings) S.boot.settings.finish_action = act;
+    renderStrip();
+    toast(act === 'stay' ? '书写完成：保持不动' : '书写完成：回原点');
+  } catch (e) { toast(String(e)); }
+}
 
 function countNonNewline(str) { return str.replace(/[\r\n]/g, '').length; }
 async function continueWriting(mode) {
@@ -2306,10 +2326,6 @@ function renderCatPen(page) {
       <div class="field"><label>自动删除空白页</label><input type="checkbox" id="spAutoDelBlank" ${st.auto_delete_blank_pages ? 'checked' : ''}></div>
       <div class="field"><label>自动设置书写原点</label><input type="checkbox" id="spAutoOrigin" ${st.auto_set_origin ? 'checked' : ''}></div>
       <div class="field"><label>旋转共用同一原点</label><input type="checkbox" id="spSameOrigin" ${st.same_origin_for_rotation ? 'checked' : ''}></div>
-      <div class="field"><label>书写完成后</label><select id="spFinishAction">
-        <option value="home" ${st.finish_action !== 'stay' ? 'selected' : ''}>书写后回原点</option>
-        <option value="stay" ${st.finish_action === 'stay' ? 'selected' : ''}>书写完成不动</option>
-      </select></div>
     </div>
     <div class="tool-row" style="margin-top:8px"><button class="btn primary" id="spApply">应用笔迹与书写设置</button></div>`;
   $('#spApply').onclick = async () => {
@@ -2325,7 +2341,6 @@ function renderCatPen(page) {
       await API.SetAppSetting('auto_delete_blank_pages', $('#spAutoDelBlank').checked);
       await API.SetAppSetting('auto_set_origin', $('#spAutoOrigin').checked);
       await API.SetAppSetting('same_origin_for_rotation', $('#spSameOrigin').checked);
-      await API.SetAppSetting('finish_action', $('#spFinishAction').value);
       const b = await API.GetBootstrap();
       S.boot = b; S.params = b.settings.write_params;
       S.preview = await API.SetWriteParams(S.params);

@@ -2,8 +2,11 @@ package main
 
 import (
 	"bufio"
+	"fmt"
 	"math"
 	"net"
+	"sync"
+	"time"
 	"unicode/utf8"
 	"os"
 	"path/filepath"
@@ -783,5 +786,69 @@ func TestWriteReadyWithoutWritingOrigin(t *testing.T) {
 	a.writingOriginSet = false
 	if err := a.checkWriteReadyLocked(); err != nil {
 		t.Fatalf("writing should start from device origin without a separate writing origin: %v", err)
+	}
+}
+
+func TestStartWritingAutoAlignsOrigin(t *testing.T) {
+	a := newTestApp(t)
+	if a.font == nil {
+		t.Fatal("font missing")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var mu sync.Mutex
+	var recv []string
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		sc := bufio.NewScanner(c)
+		for sc.Scan() {
+			line := strings.TrimSpace(sc.Text())
+			mu.Lock()
+			recv = append(recv, line)
+			mu.Unlock()
+			_, _ = c.Write([]byte("ok\n"))
+		}
+	}()
+	if err := a.ConnectDevice("tcp://"+ln.Addr().String(), 115200); err != nil {
+		t.Fatal(err)
+	}
+	defer a.grbl.Disconnect()
+	a.SetText("发")
+	if err := a.StartWriting(0); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && a.grbl.IsSending() {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if a.grbl.IsSending() {
+		t.Fatal("writing did not finish")
+	}
+	mu.Lock()
+	got := append([]string(nil), recv...)
+	mu.Unlock()
+	origin := a.GetWritingOrigin()
+	want := fmt.Sprintf("G92 X%.2f Y%.2f Z0.00", origin["x"], origin["y"])
+	idx := -1
+	for i, l := range got {
+		if l == want {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		t.Fatalf("missing auto origin alignment %q", want)
+	}
+	for i := 0; i < idx; i++ {
+		if strings.HasPrefix(got[i], "G0 ") || strings.HasPrefix(got[i], "G1 ") {
+			t.Fatalf("motion %q sent before origin alignment G92", got[i])
+		}
 	}
 }

@@ -46,6 +46,7 @@ type GRBLWorker struct {
 	emit     EmitFunc
 	stopCh   chan struct{}
 	reader   *bufio.Reader
+	lastLines []string // last job lines, kept so Resume() can continue after Stop()
 }
 
 // NewGRBLWorker creates an idle controller.
@@ -251,6 +252,7 @@ func (w *GRBLWorker) StartSend(lines []string) error {
 	}
 	stop := make(chan struct{})
 	w.stopCh = stop
+	w.lastLines = append([]string(nil), lines...)
 	w.sending = true
 	w.paused = false
 	w.sent = 0
@@ -262,17 +264,23 @@ func (w *GRBLWorker) StartSend(lines []string) error {
 		completed := false
 		defer func() {
 			w.mu.Lock()
-			w.sending = false
-			w.paused = false
-			if completed {
-				if w.status == "发送中" || w.status == "已暂停" {
-					w.status = "发送完成"
+			current := w.stopCh == stop
+			if current {
+				w.sending = false
+				w.paused = false
+				if completed {
+					if w.status == "发送中" || w.status == "已暂停" {
+						w.status = "发送完成"
+					}
+				} else if w.status == "发送中" || w.status == "已暂停" {
+					w.status = "已停止"
 				}
-			} else if w.status == "发送中" || w.status == "已暂停" {
-				w.status = "已停止"
 			}
 			st := w.getStatusLocked()
 			w.mu.Unlock()
+			if !current {
+				return // superseded by a newer job (Resume after Stop)
+			}
 			w.event("grbl:status", st.Status)
 			if completed {
 				w.event("grbl:finished", st)
@@ -309,8 +317,14 @@ func (w *GRBLWorker) StartSend(lines []string) error {
 				return
 			}
 			w.mu.Lock()
-			w.sent = i + 1
+			current := w.stopCh == stop
+			if current {
+				w.sent = i + 1
+			}
 			w.mu.Unlock()
+			if !current {
+				return // superseded by a newer job
+			}
 			w.event("grbl:progress", map[string]int{"sent": i + 1, "total": len(lines)})
 		}
 		completed = true
@@ -344,14 +358,25 @@ func (w *GRBLWorker) Resume() {
 		w.mu.Unlock()
 		return
 	}
-	w.paused = false
-	w.status = "发送中"
-	c := w.conn
-	w.mu.Unlock()
-	if c != nil {
-		_, _ = c.Write([]byte("~"))
+	if w.sending && w.paused {
+		w.paused = false
+		w.status = "发送中"
+		c := w.conn
+		w.mu.Unlock()
+		if c != nil {
+			_, _ = c.Write([]byte("~"))
+		}
+		w.event("grbl:status", "发送中")
+		return
 	}
-	w.event("grbl:status", "发送中")
+	// After Stop(): continue the remaining lines from where it stopped.
+	if !w.sending && len(w.lastLines) > 0 && w.sent < len(w.lastLines) {
+		rest := append([]string(nil), w.lastLines[w.sent:]...)
+		w.mu.Unlock()
+		_ = w.StartSend(rest)
+		return
+	}
+	w.mu.Unlock()
 }
 
 // Stop cancels the current stream.

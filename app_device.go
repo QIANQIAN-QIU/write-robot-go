@@ -278,6 +278,10 @@ func (a *App) StartWriting(pageIdx int) error {
 	if err != nil {
 		return err
 	}
+	// Map the current pen position (device origin) to the page start so the
+	// job begins right under the pen head instead of being shifted by one
+	// page margin (previously first row landed two rows lower).
+	a.setWritingOriginInternal()
 	return a.grbl.StartSend(strings.Split(res.GCode, "\n"))
 }
 
@@ -294,6 +298,7 @@ func (a *App) StartWritingRange(pageIdx, startChar, endChar int) error {
 	if err != nil {
 		return err
 	}
+	a.setWritingOriginInternal()
 	return a.grbl.StartSend(strings.Split(res.GCode, "\n"))
 }
 
