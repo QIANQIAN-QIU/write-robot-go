@@ -260,13 +260,8 @@ func (a *App) checkWriteReadyLocked() error {
 	if a.grbl.IsSending() {
 		return fmt.Errorf("正在书写中，请先停止当前书写")
 	}
-	if !a.writingOriginSet {
-		if a.settings.AutoSetOrigin {
-			a.setWritingOriginInternal()
-		} else {
-			return fmt.Errorf("请先设置书写原点")
-		}
-	}
+	// Writing starts directly from the device origin (G92 X0 Y0 Z0 set when
+	// connecting / "设设备原点"): no separate writing-origin step is required.
 	return nil
 }
 

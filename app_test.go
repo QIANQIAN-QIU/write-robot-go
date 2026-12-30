@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bufio"
 	"math"
+	"net"
 	"unicode/utf8"
 	"os"
 	"path/filepath"
@@ -745,5 +747,41 @@ func TestDefaultPunctScalesAreOne(t *testing.T) {
 		if math.Abs(rule.Scale-1.0) > 1e-9 {
 			t.Fatalf("punct %q default scale = %v, want 1.0", ch, rule.Scale)
 		}
+	}
+}
+
+func TestWriteReadyWithoutWritingOrigin(t *testing.T) {
+	a := newTestApp(t)
+	if a.font == nil {
+		t.Fatal("font missing")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				sc := bufio.NewScanner(c)
+				for sc.Scan() {
+					_, _ = c.Write([]byte("ok\n"))
+				}
+			}(c)
+		}
+	}()
+	if err := a.grbl.Connect("tcp://"+ln.Addr().String(), 115200); err != nil {
+		t.Fatal(err)
+	}
+	defer a.grbl.Disconnect()
+	a.SetText("测试文字")
+	a.writingOriginSet = false
+	if err := a.checkWriteReadyLocked(); err != nil {
+		t.Fatalf("writing should start from device origin without a separate writing origin: %v", err)
 	}
 }

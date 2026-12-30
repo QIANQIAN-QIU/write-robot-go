@@ -762,8 +762,6 @@ const STRIPS = [
     ['居中', '↔', () => setAlign(1), ''],
     ['右对齐', '➡', () => setAlign(2), ''],
     ['首行缩进', '¶', toggleIndent, ''],
-    ['设置书写原点', '⌖', setWritingOrigin, ''],
-    ['回书写原点', '⌂', gotoWritingOrigin, ''],
   ],
   [
     ['连接设备', '🔌', openDeviceDialog, 'primary'],
@@ -902,8 +900,8 @@ function originMarkup(preview) {
   }
   const color = rotated ? '#FFA500' : '#DC3232';
   const fill = rotated ? 'rgba(255,165,0,0.24)' : 'rgba(220,50,50,0.24)';
-  const tip = rotated ? '旋转书写原点，笔尖放置位置' : '书写原点，笔尖放置位置';
-  const label = rotated ? '旋转原点' : '书写原点';
+  const tip = rotated ? '旋转页起点，笔尖放置位置' : '起点，笔尖放置位置';
+  const label = rotated ? '旋转起点' : '起点';
   const r = 2.0;
 
   const up = S.axis?.up || 'Y+', right = S.axis?.right || 'X+';
