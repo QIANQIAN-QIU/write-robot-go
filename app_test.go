@@ -851,4 +851,25 @@ func TestStartWritingAutoAlignsOrigin(t *testing.T) {
 			t.Fatalf("motion %q sent before origin alignment G92", got[i])
 		}
 	}
+	// After finishing, "收笔归位" must return to the page start (the writing
+	// origin), not to absolute (0,0) which is one margin away.
+	wantHome := fmt.Sprintf("G0 X%.2f Y%.2f", origin["x"], origin["y"])
+	foundHome := false
+	homeDeadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(homeDeadline) && !foundHome {
+		mu.Lock()
+		for _, l := range recv {
+			if l == wantHome {
+				foundHome = true
+				break
+			}
+		}
+		mu.Unlock()
+		if !foundHome {
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	if !foundHome {
+		t.Fatalf("finished job did not return to writing origin %q", wantHome)
+	}
 }

@@ -791,8 +791,8 @@ const STRIPS = [
     ['整体旋转', '↻', () => setRotateMode(1), 'r1'],
     ['奇数页', '1·3', () => setRotateMode(2), 'r2'],
     ['偶数页', '2·4', () => setRotateMode(3), 'r3'],
-    ['写完回原点', '⌂', () => setFinishAction('home'), 'fh'],
-    ['写完不动', '■', () => setFinishAction('stay'), 'fs'],
+    ['收笔归位', '⌂', () => setFinishAction('home'), 'fh'],
+    ['原地收笔', '■', () => setFinishAction('stay'), 'fs'],
   ],
 ];
 
@@ -1158,7 +1158,7 @@ async function setFinishAction(act) {
     await API.SetAppSetting('finish_action', act);
     if (S.boot?.settings) S.boot.settings.finish_action = act;
     renderStrip();
-    toast(act === 'stay' ? '书写完成：保持不动' : '书写完成：回原点');
+    toast(act === 'stay' ? '收笔方式：原地收笔' : '收笔方式：收笔归位');
   } catch (e) { toast(String(e)); }
 }
 

@@ -317,15 +317,20 @@ func (a *App) StopWriting() {
 	a.grbl.SetPos(a.grbl.GetStatus().X, a.grbl.GetStatus().Y, a.grbl.GetStatus().Z)
 }
 
-// returnToOriginAfterWrite lifts the pen and returns to the device origin
-// after a normally completed job (finish_action = "home").
+// returnToOriginAfterWrite lifts the pen and returns to the page start (the
+// physical spot where the pen head was placed = device origin). G92 aligned
+// that spot to writingOriginLocked(), so moving to (0,0) would land one page
+// margin away from where writing actually began.
 func (a *App) returnToOriginAfterWrite() {
 	if !a.grbl.IsConnected() || a.grbl.IsSending() {
 		return
 	}
+	a.mu.Lock()
+	x, y := a.writingOriginLocked(a.currentPageIdx)
+	a.mu.Unlock()
 	_, _ = a.grbl.SendLine("G0 Z0.0")
-	_, _ = a.grbl.SendLine("G0 X0 Y0")
-	a.grbl.SetPos(0, 0, 0)
+	_, _ = a.grbl.SendLine(fmt.Sprintf("G0 X%.2f Y%.2f", x, y))
+	a.grbl.SetPos(x, y, 0)
 }
 
 /* ───────────────────────── helpers ───────────────────────── */
