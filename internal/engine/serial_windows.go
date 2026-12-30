@@ -87,7 +87,10 @@ func portDevicePath(port string) string {
 	return ""
 }
 
-// OpenSerial opens a COM port with 8N1 and the requested baud rate.
+// OpenSerial opens a COM port with 8N1 and the requested baud rate, matching
+// pyserial's Serial(port, baud, timeout=2) DCB settings exactly:
+// Flags = fBinary | fDtrControlEnable | fRtsControlEnable (0x1011),
+// ByteSize = 8, Parity = NONE (0), StopBits = ONESTOPBIT (0, NOT 1 which is 1.5).
 func OpenSerial(port string, baud int) (SerialConn, error) {
 	name := port
 	if !strings.HasPrefix(strings.ToUpper(name), `\\.\`) {
@@ -104,31 +107,29 @@ func OpenSerial(port string, baud int) (SerialConn, error) {
 			return nil, fmt.Errorf("端口 %s 是蓝牙虚拟串口（%s），不是写字机的 USB 串口。请在「连接设备」中改选 USB 转串口对应的 COM 号（设备管理器 → 端口(COM 和 LPT) 中带 USB-SERIAL / CH340 / PL2303 的那一项）", port, dev)
 		}
 		if errors.Is(err, windows.ERROR_ACCESS_DENIED) || errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.Errno(121)) {
-			return nil, fmt.Errorf("打开串口 %s 失败: %w（端口被其它程序占用、无访问权限或设备未就绪。请关闭原版 Python 软件/串口助手/其它写字机器人窗口，确认选的是 USB 串口而不是蓝牙端口，必要时重新插拔 USB 线）", port, err)
+			return nil, fmt.Errorf("打开串口 %s 失败: %w（端口被其它程序占用、无访问权限或设备未就绪。请关闭正在使用该串口的程序、确认选的是 USB 串口而不是蓝牙端口，必要时重新插拔 USB 线）", port, err)
 		}
 		return nil, fmt.Errorf("打开串口 %s 失败: %w", port, err)
 	}
 	var dcb windows.DCB
-	dcb.DCBlength = uint32(sizeofDCB)
+	dcb.DCBlength = sizeofDCB
 	if err := windows.GetCommState(h, &dcb); err != nil {
 		_ = windows.CloseHandle(h)
-		return nil, err
+		return nil, fmt.Errorf("读取串口 %s 参数失败: %w", port, err)
 	}
 	dcb.BaudRate = uint32(baud)
 	dcb.ByteSize = 8
 	dcb.Parity = 0
-	dcb.StopBits = 1
-	// Match pyserial's DCB control bits: binary mode with DTR/RTS enabled.
-	// Some USB-serial boards will not respond if DTR/RTS are left low.
+	dcb.StopBits = 0 // ONESTOPBIT = 0; 1 means ONE5STOPBITS on Win32
 	const (
-		fBinary            = 0x00000001
-		fDtrControlEnable  = 0x00000010
-		fRtsControlEnable  = 0x00001000
+		fBinary           = 0x00000001
+		fDtrControlEnable = 0x00000010
+		fRtsControlEnable = 0x00001000
 	)
 	dcb.Flags = fBinary | fDtrControlEnable | fRtsControlEnable
 	if err := windows.SetCommState(h, &dcb); err != nil {
 		_ = windows.CloseHandle(h)
-		return nil, err
+		return nil, fmt.Errorf("设置串口 %s 参数失败: %w", port, err)
 	}
 	_ = windows.EscapeCommFunction(h, windows.SETDTR)
 	_ = windows.EscapeCommFunction(h, windows.SETRTS)
@@ -139,7 +140,7 @@ func OpenSerial(port string, baud int) (SerialConn, error) {
 	}
 	if err := windows.SetCommTimeouts(h, &to); err != nil {
 		_ = windows.CloseHandle(h)
-		return nil, err
+		return nil, fmt.Errorf("设置串口 %s 超时失败: %w", port, err)
 	}
 	_ = windows.PurgeComm(h, windows.PURGE_RXCLEAR|windows.PURGE_TXCLEAR)
 	return &WinSerial{handle: h}, nil
