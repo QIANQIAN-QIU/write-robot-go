@@ -142,7 +142,21 @@ go vet ./...
 ## 串口排障
 
 - **选对端口**：Windows 上 `COM3` / `COM4` 经常是蓝牙虚拟串口（设备路径含 `BthModem`），打开会报 `Access is denied` 或「信号灯超时」。请在设备管理器 →「端口 (COM 和 LPT)」找带 `USB-SERIAL` / `CH340` / `PL2303` 的 COM 号；软件在误选蓝牙端口时会直接给出提示。
-- **端口被占用**：关闭其它正在使用该串口的程序（串口助手、另一个写字机器人窗口等），必要时重新插拔 USB。
+- **端口被占用**：Windows 串口同一时间只能被一个程序独占打开。关闭其它正在使用该串口的程序（串口助手、另一个写字机器人窗口等），必要时重新插拔 USB。
+
+### 为什么之前「怎么都连不上」（已修复）
+
+早期版本在真实 GRBL 设备上始终连不上 COM 口，根因是串口参数与读取超时三处问题叠加，现已全部修复并加入回归测试：
+
+1. **DTR/RTS 被清零**：打开串口时 DCB 控制位只保留了 `fBinary`，`fDtrControl` / `fRtsControl` 被置为 DISABLE；部分 USB 转串口板在 DTR/RTS 为低时不响应。现改为 `Flags = 0x1011`（`fBinary | fDtrControlEnable | fRtsControlEnable`）并显式 `SETDTR` / `SETRTS`。
+2. **停止位设成了 1.5 位**：Win32 中 `ONESTOPBIT = 0`、`ONE5STOPBITS = 1`，旧代码写 `StopBits = 1` 实际是 8N1.5，设备帧格式不匹配。现改为 `StopBits = 0`（标准 8N1）。
+3. **读取超时配置导致连接卡死**：旧 `CommTimeouts` 为 `(20, 5, 1000)`，无数据时同步 `ReadFile` 会阻塞 `5 × 4096 + 1000 ≈ 21.5 秒` 后返回「0 字节、无错误」；`bufio.Reader.ReadString` 收到 `(0, nil)` 会继续读取，导致连接时读启动 banner 永久卡住，界面表现为「一直连不上」。现改为 `(MAXDWORD, MAXDWORD, 2000)`（空闲 2 秒返回），`Read` 读到 0 字节时返回 `os.ErrDeadlineExceeded`，并为串口实现了 `SetReadDeadline`。
+
+排查时可用下面的命令在真实设备上验证串口参数与 GRBL 握手（无设备或端口被占用时测试会自动跳过）：
+
+```bash
+go test -v -run "TestOpenSerialDCBLayout|TestGRBLRealDeviceHandshake" ./internal/engine
+```
 
 ---
 
