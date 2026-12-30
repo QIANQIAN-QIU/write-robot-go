@@ -118,11 +118,20 @@ func OpenSerial(port string, baud int) (SerialConn, error) {
 	dcb.ByteSize = 8
 	dcb.Parity = 0
 	dcb.StopBits = 1
-	dcb.Flags = 0x00000001 // fBinary
+	// Match pyserial's DCB control bits: binary mode with DTR/RTS enabled.
+	// Some USB-serial boards will not respond if DTR/RTS are left low.
+	const (
+		fBinary            = 0x00000001
+		fDtrControlEnable  = 0x00000010
+		fRtsControlEnable  = 0x00001000
+	)
+	dcb.Flags = fBinary | fDtrControlEnable | fRtsControlEnable
 	if err := windows.SetCommState(h, &dcb); err != nil {
 		_ = windows.CloseHandle(h)
 		return nil, err
 	}
+	_ = windows.EscapeCommFunction(h, windows.SETDTR)
+	_ = windows.EscapeCommFunction(h, windows.SETRTS)
 	to := windows.CommTimeouts{
 		ReadIntervalTimeout:        20,
 		ReadTotalTimeoutMultiplier: 5,
