@@ -41,3 +41,33 @@ func TestOpenSerialDCBLayout(t *testing.T) {
 		t.Fatalf("DTR/RTS/binary flags not set on %s: 0x%x", port, dcb.Flags)
 	}
 }
+
+// TestGRBLRealDeviceHandshake talks to a real GRBL board on the first
+// non-bluetooth COM port. It is skipped only when no such port exists or it
+// cannot be opened; once opened, the board must answer "ok".
+func TestGRBLRealDeviceHandshake(t *testing.T) {
+	var port string
+	for _, p := range ListPorts() {
+		dev := portDevicePath(p)
+		if dev == "" || strings.Contains(strings.ToLower(dev), "bth") {
+			continue
+		}
+		port = p
+		break
+	}
+	if port == "" {
+		t.Skip("no non-bluetooth COM port available")
+	}
+	w := NewGRBLWorker(nil)
+	if err := w.Connect(port, 115200); err != nil {
+		t.Skipf("cannot open %s (in use?): %v", port, err)
+	}
+	defer w.Disconnect()
+	resp, err := w.SendLine("G21")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.ToLower(resp), "ok") {
+		t.Fatalf("GRBL device on %s did not acknowledge G21: %q", port, resp)
+	}
+}
