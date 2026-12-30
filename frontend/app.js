@@ -4,6 +4,7 @@ import * as RT from './wailsjs/wailsjs/runtime/runtime.js';
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 const arr = (v) => (Array.isArray(v) ? v : []);
+const setText = (sel, text) => { const el = $(sel); if (el) el.textContent = text; };
 
 const S = {
   boot: null, params: null, axis: null, fonts: [], fontMap: {}, fontMix: [],
@@ -17,6 +18,7 @@ const MM_PX = 3.1;
 
 function toast(msg) {
   const el = $('#toast');
+  if (!el) return;
   el.textContent = msg;
   el.classList.remove('hidden');
   clearTimeout(toast._t);
@@ -111,7 +113,7 @@ function bindDeviceEvents() {
     else S.device = { ...(S.device || {}), ...(status || {}) };
     renderDeviceBadge();
   });
-  RT.EventsOn('grbl:progress', (p) => { $('#stStatus').textContent = `发送中 ${p.sent}/${p.total}`; });
+  RT.EventsOn('grbl:progress', (p) => { setText('#stStatus', `发送中 ${p.sent}/${p.total}`); });
   RT.EventsOn('grbl:position', (p) => {
     if (p && typeof p === 'object') {
       S.device = { ...(S.device || {}), ...p };
@@ -121,11 +123,11 @@ function bindDeviceEvents() {
   });
   RT.EventsOn('grbl:error', (msg) => toast('设备错误: ' + msg));
   RT.EventsOn('grbl:finished', (st) => {
-    toast('书写完成'); $('#stStatus').textContent = '发送完成';
+    toast('书写完成'); setText('#stStatus', '发送完成');
     S.device = { ...(S.device || {}), ...(st || {}) }; renderDeviceBadge();
   });
   RT.EventsOn('grbl:stopped', (st) => {
-    toast('已停止'); $('#stStatus').textContent = '已停止';
+    toast('已停止'); setText('#stStatus', '已停止');
     S.device = { ...(S.device || {}), ...(st || {}) }; renderDeviceBadge();
   });
 }
@@ -637,9 +639,11 @@ function updatePaperOverlay() {
 
 function renderDeviceBadge() {
   const badge = $('#connBadge');
+  if (!badge) return;
   const on = !!S.device?.connected;
   badge.classList.toggle('on', on);
-  badge.querySelector('span').textContent = on ? (S.device.port || '已连接') : '未连接';
+  const label = badge.querySelector('span');
+  if (label) label.textContent = on ? (S.device.port || '已连接') : '未连接';
 }
 
 function setZoom(z) {
@@ -942,7 +946,6 @@ const STRIPS = [
     ['续写选中', '✂', () => continueWriting('selected'), ''],
     ['续写选中及后', '➡', () => continueWriting('selected_after'), ''],
     ['续写当前及后', '↪', () => continueWriting('cursor_after'), ''],
-    ['暂停', '⏸', () => API.PauseWriting(), ''],
     ['继续', '▶', resumeWriting, ''],
     ['停止', '⏹', stopWriting, 'danger'],
     ['不旋转', '0°', () => setRotateMode(0), 'r0'],
@@ -1224,12 +1227,12 @@ function renderPreview() {
   else $('#paperStage').insertAdjacentHTML('afterbegin', svg.replace('<svg ', '<svg id="paperSvg" '));
   syncPaperInput();
   updatePaperOverlay();
-  $('#pageChip').textContent = `第 ${S.pageIdx + 1} / ${S.preview.page_count || 1} 页`;
+  setText('#pageChip', `第 ${S.pageIdx + 1} / ${S.preview.page_count || 1} 页`);
   const fontName = S.activeFont?.name || S.fontMix?.[0]?.font_name || '—';
-  $('#stFont').textContent = '字体: ' + fontName;
-  $('#stChars').textContent = '字符: ' + (S.preview.visible_chars || 0);
-  $('#stSegments').textContent = '笔画段: ' + arr(S.preview.segments).length;
-  $('#stInk').textContent = '墨迹: ' + (S.gcode?.ink_length?.toFixed(1) || '0.0') + ' mm';
+  setText('#stFont', '字体: ' + fontName);
+  setText('#stChars', '字符: ' + (S.preview.visible_chars || 0));
+  setText('#stSegments', '笔画段: ' + arr(S.preview.segments).length);
+  setText('#stInk', '墨迹: ' + (S.gcode?.ink_length?.toFixed(1) || '0.0') + ' mm');
 }
 
 /* ───────────────────────── table dock ───────────────────────── */
@@ -1559,17 +1562,17 @@ async function openManualControl() {
     if (!S.device?.connected) { toast('请先连接设备'); return; }
     try {
       S.device = await API.Jog(sx * num($('#mXy').value, 10), sy * num($('#mXy').value, 10), sz * num($('#mZ').value, 1), num($('#mFeed').value, 1000));
-      $('#mPos').textContent = `X ${fmt(S.device.x, 2)} · Y ${fmt(S.device.y, 2)} · Z ${fmt(S.device.z, 2)}`;
+      setText('#mPos', `X ${fmt(S.device.x, 2)} · Y ${fmt(S.device.y, 2)} · Z ${fmt(S.device.z, 2)}`);
     } catch (e) { toast(String(e)); }
   };
   $$('#modalRoot [data-jog]').forEach((b) => b.onclick = () => {
     const [sx, sy, sz] = b.dataset.jog.split(',').map(Number);
     jog(sx, sy, sz);
   });
-  $('#mHome').onclick = async () => { try { S.device = await API.Home(); $('#mPos').textContent = 'X 0.00 · Y 0.00 · Z 0.00'; } catch (e) { toast(String(e)); } };
+  $('#mHome').onclick = async () => { try { S.device = await API.Home(); setText('#mPos', 'X 0.00 · Y 0.00 · Z 0.00'); } catch (e) { toast(String(e)); } };
   $('#mSetOrigin').onclick = async () => { try { S.device = await API.SetDeviceOrigin(); toast('设备原点已设置'); } catch (e) { toast(String(e)); } };
-  $('#mPenUp').onclick = async () => { try { S.device = await API.PenUp(); $('#mPen').textContent = '笔: 抬起'; toast('抬笔'); } catch (e) { toast(String(e)); } };
-  $('#mPenDown').onclick = async () => { try { S.device = await API.PenDown(); $('#mPen').textContent = '笔: 落下'; toast('落笔'); } catch (e) { toast(String(e)); } };
+  $('#mPenUp').onclick = async () => { try { S.device = await API.PenUp(); setText('#mPen', '笔: 抬起'); toast('抬笔'); } catch (e) { toast(String(e)); } };
+  $('#mPenDown').onclick = async () => { try { S.device = await API.PenDown(); setText('#mPen', '笔: 落下'); toast('落笔'); } catch (e) { toast(String(e)); } };
   $('#mSend').onclick = async () => { try { const r = await API.SendGCode($('#mCmd').value); toast(r || 'ok'); $('#mCmd').value = ''; } catch (e) { toast(String(e)); } };
   $('#mG0').onclick = () => { $('#mCmd').value = 'G0 '; $('#mCmd').focus(); };
   $('#mG1').onclick = () => { $('#mCmd').value = 'G1 '; $('#mCmd').focus(); };
