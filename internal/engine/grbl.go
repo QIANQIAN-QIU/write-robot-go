@@ -259,17 +259,26 @@ func (w *GRBLWorker) StartSend(lines []string) error {
 	w.mu.Unlock()
 
 	go func() {
+		completed := false
 		defer func() {
 			w.mu.Lock()
 			w.sending = false
 			w.paused = false
-			if w.status == "发送中" || w.status == "已暂停" {
-				w.status = "发送完成"
+			if completed {
+				if w.status == "发送中" || w.status == "已暂停" {
+					w.status = "发送完成"
+				}
+			} else if w.status == "发送中" || w.status == "已暂停" {
+				w.status = "已停止"
 			}
 			st := w.getStatusLocked()
 			w.mu.Unlock()
 			w.event("grbl:status", st.Status)
-			w.event("grbl:finished", st)
+			if completed {
+				w.event("grbl:finished", st)
+			} else {
+				w.event("grbl:stopped", st)
+			}
 		}()
 		for i, line := range lines {
 			select {
@@ -304,11 +313,14 @@ func (w *GRBLWorker) StartSend(lines []string) error {
 			w.mu.Unlock()
 			w.event("grbl:progress", map[string]int{"sent": i + 1, "total": len(lines)})
 		}
+		completed = true
 	}()
 	return nil
 }
 
-// Pause sends GRBL feed-hold (!) and pauses the stream.
+// Pause sends GRBL feed-hold (!) and pauses the stream. GRBL real-time
+// commands are single bytes: appending "\n" makes GRBL treat it as an empty
+// line and emit extra "ok"s that desynchronise the send queue.
 func (w *GRBLWorker) Pause() {
 	w.mu.Lock()
 	if !w.connected {
@@ -320,7 +332,7 @@ func (w *GRBLWorker) Pause() {
 	c := w.conn
 	w.mu.Unlock()
 	if c != nil {
-		_, _ = c.Write([]byte("!\n"))
+		_, _ = c.Write([]byte("!"))
 	}
 	w.event("grbl:status", "已暂停")
 }
@@ -337,7 +349,7 @@ func (w *GRBLWorker) Resume() {
 	c := w.conn
 	w.mu.Unlock()
 	if c != nil {
-		_, _ = c.Write([]byte("~\n"))
+		_, _ = c.Write([]byte("~"))
 	}
 	w.event("grbl:status", "发送中")
 }

@@ -124,6 +124,10 @@ function bindDeviceEvents() {
     toast('书写完成'); $('#stStatus').textContent = '发送完成';
     S.device = { ...(S.device || {}), ...(st || {}) }; renderDeviceBadge();
   });
+  RT.EventsOn('grbl:stopped', (st) => {
+    toast('已停止'); $('#stStatus').textContent = '已停止';
+    S.device = { ...(S.device || {}), ...(st || {}) }; renderDeviceBadge();
+  });
 }
 
 
@@ -2302,6 +2306,10 @@ function renderCatPen(page) {
       <div class="field"><label>自动删除空白页</label><input type="checkbox" id="spAutoDelBlank" ${st.auto_delete_blank_pages ? 'checked' : ''}></div>
       <div class="field"><label>自动设置书写原点</label><input type="checkbox" id="spAutoOrigin" ${st.auto_set_origin ? 'checked' : ''}></div>
       <div class="field"><label>旋转共用同一原点</label><input type="checkbox" id="spSameOrigin" ${st.same_origin_for_rotation ? 'checked' : ''}></div>
+      <div class="field"><label>书写完成后</label><select id="spFinishAction">
+        <option value="home" ${st.finish_action !== 'stay' ? 'selected' : ''}>书写后回原点</option>
+        <option value="stay" ${st.finish_action === 'stay' ? 'selected' : ''}>书写完成不动</option>
+      </select></div>
     </div>
     <div class="tool-row" style="margin-top:8px"><button class="btn primary" id="spApply">应用笔迹与书写设置</button></div>`;
   $('#spApply').onclick = async () => {
@@ -2317,6 +2325,7 @@ function renderCatPen(page) {
       await API.SetAppSetting('auto_delete_blank_pages', $('#spAutoDelBlank').checked);
       await API.SetAppSetting('auto_set_origin', $('#spAutoOrigin').checked);
       await API.SetAppSetting('same_origin_for_rotation', $('#spSameOrigin').checked);
+      await API.SetAppSetting('finish_action', $('#spFinishAction').value);
       const b = await API.GetBootstrap();
       S.boot = b; S.params = b.settings.write_params;
       S.preview = await API.SetWriteParams(S.params);

@@ -312,6 +312,17 @@ func (a *App) StopWriting() {
 	a.grbl.SetPos(a.grbl.GetStatus().X, a.grbl.GetStatus().Y, a.grbl.GetStatus().Z)
 }
 
+// returnToOriginAfterWrite lifts the pen and returns to the device origin
+// after a normally completed job (finish_action = "home").
+func (a *App) returnToOriginAfterWrite() {
+	if !a.grbl.IsConnected() || a.grbl.IsSending() {
+		return
+	}
+	_, _ = a.grbl.SendLine("G0 Z0.0")
+	_, _ = a.grbl.SendLine("G0 X0 Y0")
+	a.grbl.SetPos(0, 0, 0)
+}
+
 /* ───────────────────────── helpers ───────────────────────── */
 
 // FloatEqual compares two floats within 1e-9 (exposed for diagnostics).

@@ -174,6 +174,14 @@ func NewApp() *App {
 		}
 	}
 	a.grbl = engine.NewGRBLWorker(func(event string, data interface{}) {
+		if event == "grbl:finished" {
+			a.mu.Lock()
+			action := a.settings.FinishAction
+			a.mu.Unlock()
+			if action != "stay" {
+				a.returnToOriginAfterWrite()
+			}
+		}
 		if a.ctx != nil {
 			runtime.EventsEmit(a.ctx, event, data)
 		}
@@ -962,6 +970,12 @@ func (a *App) SetAppSetting(key string, value interface{}) error {
 		a.settings.AutoSetOrigin = toBool(value)
 	case "same_origin_for_rotation":
 		a.settings.SameOriginForRotation = toBool(value)
+	case "finish_action":
+		act, ok := value.(string)
+		if !ok || (act != "home" && act != "stay") {
+			return fmt.Errorf("无效的书写完成动作: %v", value)
+		}
+		a.settings.FinishAction = act
 	case "rendering_log":
 		a.settings.RenderLog = toBool(value)
 	case "auto_save_log":

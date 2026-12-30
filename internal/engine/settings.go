@@ -32,6 +32,9 @@ type Settings struct {
 	AutoDeleteBlankPages bool `json:"auto_delete_blank_pages"`
 	AutoSetOrigin        bool `json:"auto_set_origin"`
 	SameOriginForRotation bool `json:"same_origin_for_rotation"`
+	// FinishAction controls the pen after a write job completes:
+	// "home" returns to the device origin (G0 Z0 + G0 X0 Y0), "stay" leaves it.
+	FinishAction string `json:"finish_action"`
 }
 
 // DefaultSettings returns factory settings.
@@ -41,6 +44,7 @@ func DefaultSettings() Settings {
 		TemplateName: "横线本 10mm",
 		Axis: DefaultAxisConfig(),
 		AutoDeleteBlankPages: true,
+		FinishAction: "home",
 	}
 }
 
@@ -218,6 +222,10 @@ func LoadSettings(path string) (Settings, error) {
 	getBool(app, "auto_delete_blank_pages", &s.AutoDeleteBlankPages)
 	getBool(app, "auto_set_origin", &s.AutoSetOrigin)
 	getBool(app, "same_origin_for_rotation", &s.SameOriginForRotation)
+	getStr(app, "finish_action", &s.FinishAction)
+	if s.FinishAction != "stay" {
+		s.FinishAction = "home"
+	}
 	if raw, ok := app["font_mix"]; ok {
 		var entries []FontMixConfig
 		if json.Unmarshal([]byte(raw), &entries) == nil {
@@ -330,6 +338,7 @@ func SaveSettings(path string, s Settings) error {
 			{"auto_delete_blank_pages", fmt.Sprintf("%t", s.AutoDeleteBlankPages)},
 			{"auto_set_origin", fmt.Sprintf("%t", s.AutoSetOrigin)},
 			{"same_origin_for_rotation", fmt.Sprintf("%t", s.SameOriginForRotation)},
+			{"finish_action", s.FinishAction},
 		}},
 	}
 	if len(s.WriteParams.PunctSettings.Rules) > 0 {
