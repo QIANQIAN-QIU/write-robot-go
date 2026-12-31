@@ -15,6 +15,8 @@ export function ClearCharAdjustments():Promise<main.PreviewResult>;
 
 export function ConnectDevice(arg1:string,arg2:number):Promise<void>;
 
+export function ConnectWifi(arg1:string,arg2:number):Promise<void>;
+
 export function CreateLinedTemplate(arg1:string,arg2:number,arg3:number,arg4:number,arg5:number,arg6:number,arg7:number,arg8:number,arg9:number):Promise<Array<engine.PaperTemplate>>;
 
 export function DeleteCurrentPage(arg1:number):Promise<main.PreviewResult>;
@@ -124,6 +126,8 @@ export function SaveTableTemplate(arg1:string,arg2:engine.TableTemplateData,arg3
 export function ScanFonts(arg1:string):Promise<Array<engine.FontInfo>>;
 
 export function ScanMissingChars(arg1:string):Promise<Array<engine.MissingChar>>;
+
+export function ScanWifiDevices():Promise<Array<main.WifiDevice>>;
 
 export function SendGCode(arg1:string):Promise<string>;
 

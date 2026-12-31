@@ -483,6 +483,7 @@ export namespace engine {
 	    auto_delete_blank_pages: boolean;
 	    auto_set_origin: boolean;
 	    same_origin_for_rotation: boolean;
+	    finish_action: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -502,6 +503,7 @@ export namespace engine {
 	        this.auto_delete_blank_pages = source["auto_delete_blank_pages"];
 	        this.auto_set_origin = source["auto_set_origin"];
 	        this.same_origin_for_rotation = source["same_origin_for_rotation"];
+	        this.finish_action = source["finish_action"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -931,6 +933,23 @@ export namespace main {
 	
 	
 	
+	
+	export class WifiDevice {
+	    ip: string;
+	    port: number;
+	    status: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WifiDevice(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ip = source["ip"];
+	        this.port = source["port"];
+	        this.status = source["status"];
+	    }
+	}
 
 }
 

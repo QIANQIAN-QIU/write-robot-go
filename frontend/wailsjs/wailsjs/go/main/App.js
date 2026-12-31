@@ -26,6 +26,10 @@ export function ConnectDevice(arg1, arg2) {
   return window['go']['main']['App']['ConnectDevice'](arg1, arg2);
 }
 
+export function ConnectWifi(arg1, arg2) {
+  return window['go']['main']['App']['ConnectWifi'](arg1, arg2);
+}
+
 export function CreateLinedTemplate(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9) {
   return window['go']['main']['App']['CreateLinedTemplate'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
 }
@@ -244,6 +248,10 @@ export function ScanFonts(arg1) {
 
 export function ScanMissingChars(arg1) {
   return window['go']['main']['App']['ScanMissingChars'](arg1);
+}
+
+export function ScanWifiDevices() {
+  return window['go']['main']['App']['ScanWifiDevices']();
 }
 
 export function SendGCode(arg1) {

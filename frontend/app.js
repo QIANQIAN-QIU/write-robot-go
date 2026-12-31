@@ -1489,8 +1489,19 @@ async function openDeviceDialog() {
   try { ports = arr(await API.ListPorts()); } catch (_) {}
   const d = S.device || {};
   const cur = d.port || ports[0] || '';
+  const curWifi = d.connected && String(d.port || '').toLowerCase().startsWith('tcp://') ? String(d.port).slice(6).replace(/:\d+$/, '') : '';
   modal(`<div class="modal-head"><h3>设备连接 · GRBL</h3><button class="modal-close" data-close-modal>×</button></div>
     <div class="modal-body" style="padding:18px;display:block">
+      <div class="card"><div class="card-title">WiFi 连接（TCP 23 · GRBL 协议）</div>
+        <div class="field"><label>写字机 IP</label><input id="wifiHost" type="text" value="${esc(curWifi)}" placeholder="192.168.0.1"></div>
+        <div class="field"><label>端口</label><input id="wifiPort" type="number" value="23" min="1" max="65535" style="width:90px"></div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button class="btn primary" id="wifiConnect" style="flex:1">连接 WiFi</button>
+          <button class="btn" id="wifiScan" style="flex:1">扫描局域网</button>
+        </div>
+        <div id="wifiScanList" class="wifi-list" style="margin-top:8px"></div>
+        <div class="chip" style="display:block;margin-top:8px;white-space:normal;line-height:1.7">电脑先连写字机热点 GRBL_ESP（密码 12345678）或与写字机连同一路由器；默认地址 192.168.0.1:23。扫描会查找当前局域网 23 端口的 GRBL 设备。</div>
+      </div>
       <div class="card"><div class="card-title">串口</div>
         <div class="field"><label>端口</label><select id="devPort">${ports.map((p) => `<option ${p === cur ? 'selected' : ''}>${esc(p)}</option>`).join('') || '<option value="">未检测到端口</option>'}</select></div>
         <div class="field"><label>波特率</label><select id="devBaud">${[115200, 57600, 38400, 9600].map((b) => `<option ${b === 115200 ? 'selected' : ''}>${b}</option>`).join('')}</select></div>
@@ -1519,6 +1530,38 @@ async function openDeviceDialog() {
       S.device = await API.GetDeviceStatus(); renderDeviceBadge();
       toast('已连接本机串口模拟器 127.0.0.1:2323');
     } catch (e) { toast('连接模拟器失败: ' + e + '（请先启动 serialsim.exe）'); }
+  };
+  const connectWifi = async (host, port) => {
+    const h = String(host || '').trim();
+    if (!h) { toast('请输入写字机 IP 地址'); return; }
+    const p = Math.round(num(port, 23)) || 23;
+    toast(`正在连接 WiFi ${h}:${p} …`);
+    try {
+      await API.ConnectWifi(h, p);
+      S.device = await API.GetDeviceStatus(); renderDeviceBadge();
+      toast(`已连接 WiFi ${h}:${p}`);
+    } catch (e) { toast('WiFi 连接失败: ' + e); }
+  };
+  $('#wifiConnect').onclick = () => connectWifi($('#wifiHost').value, $('#wifiPort').value);
+  $('#wifiHost').addEventListener('keydown', (e) => { if (e.key === 'Enter') connectWifi($('#wifiHost').value, $('#wifiPort').value); });
+  $('#wifiScan').onclick = async () => {
+    const btn = $('#wifiScan'), box = $('#wifiScanList');
+    btn.disabled = true; btn.textContent = '扫描中…';
+    box.innerHTML = '<div class="chip" style="display:block;white-space:normal">正在扫描当前局域网 23 端口，请稍候…</div>';
+    try {
+      const list = arr(await API.ScanWifiDevices());
+      if (!list.length) {
+        box.innerHTML = '<div class="chip" style="display:block;white-space:normal;line-height:1.6">未发现写字机。请确认电脑已连接热点 GRBL_ESP（密码 12345678）或与写字机连同一路由器，也可直接输入 IP 连接。</div>';
+      } else {
+        box.innerHTML = list.map((x) => `<button class="btn wifi-dev" data-wip="${esc(x.ip)}" data-wport="${x.port}">${esc(x.ip)}:${x.port}${x.status ? ' · ' + esc(x.status) : ''}</button>`).join('');
+        box.querySelectorAll('.wifi-dev').forEach((wb) => wb.onclick = () => {
+          $('#wifiHost').value = wb.dataset.wip;
+          $('#wifiPort').value = wb.dataset.wport;
+          connectWifi(wb.dataset.wip, wb.dataset.wport);
+        });
+      }
+    } catch (e) { box.innerHTML = ''; toast('扫描失败: ' + e); }
+    btn.disabled = false; btn.textContent = '扫描局域网';
   };
   $('#devDisconnect').onclick = async () => { await API.DisconnectDevice(); S.device = await API.GetDeviceStatus(); renderDeviceBadge(); toast('已断开'); };
   $('#devSend').onclick = async () => { try { const r = await API.SendGCode($('#devCmd').value); toast(r || 'ok'); } catch (e) { toast(String(e)); } };

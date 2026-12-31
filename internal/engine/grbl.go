@@ -102,7 +102,7 @@ func (w *GRBLWorker) Connect(port string, baud int) error {
 		addr := strings.TrimPrefix(port, "tcp://")
 		conn, err = net.DialTimeout("tcp", addr, 3*time.Second)
 		if err != nil {
-			err = fmt.Errorf("连接模拟器 %s 失败: %w", addr, err)
+			err = fmt.Errorf("连接网络设备 %s 失败: %w", addr, err)
 		}
 	} else {
 		conn, err = OpenSerial(port, baud)
