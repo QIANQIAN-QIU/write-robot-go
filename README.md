@@ -139,7 +139,14 @@ go vet ./...
 
 `build/bin/WifiSerialBridge.exe`（源码 `cmd/wifiserial`）把 WiFi 写字机的 **TCP 23** 变成一对**虚拟串口**，让只认 COM 口的旧软件（串口助手、老版上位机等）通过 WiFi 连接写字机。它只做原样的字节转发，不解析 G 指令，所以任何 GRBL 串口软件都能用。
 
-Windows 本身没有虚拟串口，需要先安装一次免费的 **com0com** 虚拟串口驱动（安装包很小，装完即可）。程序会：
+Windows 本身没有虚拟串口，需要先安装一次免费的 **com0com** 虚拟串口驱动（安装包很小，装完即可）。已实测可用的版本是 **com0com 3.0.0.0 signed**（下载源：<https://github.com/vovsoft/com0com>，文件 `com0com v.3.0.0 setup 32+64-bit signed.exe`）：安装器本身是未签名的 NSIS 包，但安装出的 `com0com.sys` / `com0com.cat` 驱动签名有效（签发者 Christos Nikolaou）。管理员 PowerShell 静默安装并预先建好一对端口：
+
+```powershell
+.\com0com-3.0.0-setup-signed.exe /S
+& 'C:\Program Files (x86)\com0com\setupc.exe' install PortName=COM20 PortName=COM21
+```
+
+装好后 `COM20 ⇄ COM21` 会出现在设备管理器「端口 (COM 和 LPT)」和系统串口列表里。程序会：
 
 1. **① WiFi 写字机**：填 IP（默认 `192.168.0.1`）或点「扫描局域网」从列表选设备（与主程序同一套扫描逻辑）。
 2. **② 虚拟串口**：自动检测 com0com；点「自动创建串口对」会用空闲 COM 号创建一对，例如 `COM20 ⇄ COM21`。本程序占用一端（如 `COM21`），**其它软件连接另一端 `COM20`**（界面会明确写出哪个给其它软件用）。未装 com0com 时也可以先在别的虚拟串口软件里建好端口对，再在「手动选择端口」里直接选本程序要占用的一端。
