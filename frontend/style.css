@@ -297,6 +297,8 @@ button { cursor: pointer; }
 .ctx-menu .ctx-sep { height: 1px; margin: 4px 6px; background: var(--border-soft); }
 
 /* ── wifi scan list ── */
-.wifi-list { display: flex; flex-direction: column; gap: 6px; }
+.wifi-list { display: flex; flex-direction: column; gap: 6px; max-height: 132px; overflow-y: auto; padding-right: 2px; }
 .wifi-list:empty { display: none; }
-.wifi-list .wifi-dev { width: 100%; text-align: left; justify-content: flex-start; }
+.wifi-list .wifi-dev { width: 100%; text-align: left; justify-content: flex-start; flex: 0 0 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wifi-list::-webkit-scrollbar { width: 6px; }
+.wifi-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
