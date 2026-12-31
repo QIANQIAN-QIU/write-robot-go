@@ -96,9 +96,6 @@ wails build -o WriteRobotGo.exe
 # 构建串口模拟器
 go build -o build/bin/serialsim.exe ./cmd/serialsim
 
-# 构建 WiFi 转串口桥（给只支持串口的其它写字机软件用；Wails 程序必须带 desktop,production 标签）
-go build -tags "desktop,production" -ldflags "-H=windowsgui" -o build/bin/WifiSerialBridge.exe ./cmd/wifiserial
-
 # 运行测试与静态检查
 go test ./...
 go vet ./...
@@ -134,27 +131,6 @@ go vet ./...
 - **扫描局域网**：点「扫描局域网」，软件会并发扫描本机各网卡所在 /24 网段（以及 `192.168.0.1`）的 23 端口，并用 GRBL 状态查询 `?` 验证设备，列出找到的 `IP:23 · 状态`，点一下即连接并填入地址。
 - 使用前提：电脑先连上写字机热点 `GRBL_ESP`（密码 `12345678`）或与写字机连同一路由器；ESP32 仅支持 2.4GHz。
 - 同一时间固件只接受一个 TCP 客户端，连接新设备前软件会自动断开旧连接。
-
-### WiFi 转串口桥（给只支持串口的其它写字机软件用）
-
-`build/bin/WifiSerialBridge.exe`（源码 `cmd/wifiserial`）把 WiFi 写字机的 **TCP 23** 变成一对**虚拟串口**，让只认 COM 口的旧软件（串口助手、老版上位机等）通过 WiFi 连接写字机。它只做原样的字节转发，不解析 G 指令，所以任何 GRBL 串口软件都能用。
-
-`WifiSerialBridge.exe` **已内置 com0com 3.0.0.0 签名版驱动安装包**（源码 `internal/vserial/assets/`），不用单独下载安装：
-
-- **没装驱动时**：② 虚拟串口会显示「未检测到 com0com（可一键安装）」，点「安装驱动并创建串口对」会弹出 UAC 管理员授权，程序自动把内置安装包解到临时目录并静默安装驱动（`/S`），装好后立刻用空闲 COM 号创建端口对（例如 `COM20 ⇄ COM21`）。
-- **已装驱动时**：按钮变为「自动创建串口对」，再点一次会用新的空闲 COM 号再建一对。
-- **卸载驱动**：② 卡片右上角「卸载驱动」会调用 com0com 自带的 `uninstall.exe /S`（同样弹 UAC），卸载全部虚拟串口对；卸载前需先停止桥接。
-
-说明：内置安装包是 com0com 3.0.0.0 signed（来源 <https://github.com/vovsoft/com0com>，SHA256 与签发者信息见 `internal/vserial/assets/README.txt`）；NSIS 安装器外壳本身未签名，但安装出的 `com0com.sys` / `com0com.cat` 驱动签名有效（签发者 Christos Nikolaou）。如果你已用其它虚拟串口软件（如 VSPD）建好端口对，也可以在「手动选择端口」里直接选本程序要占用的一端。程序会：
-
-1. **① WiFi 写字机**：填 IP（默认 `192.168.0.1`）或点「扫描局域网」从列表选设备（与主程序同一套扫描逻辑）。
-2. **② 虚拟串口**：选好端口对即可——本程序占用一端（如 `COM21`），**其它软件连接另一端 `COM20`**（界面会明确写出哪个给其它软件用）。
-3. **③ 启动桥接**：选好波特率（默认 115200）后点「开始桥接」，界面显示 `✓ 桥接运行中` 及双向字节计数；其它软件里打开提示的串口（如 `COM20`、115200 8N1）即可正常书写。
-
-注意：
-- 固件在 Alarm（`$22=1` 回零使能且未回零）状态下不执行移动指令，需要先在其它软件里发一次 `$X` 解锁（或先回零）。
-- 同一时间固件只接受一个 TCP 客户端；桥接运行期间不要让主程序或其它软件再直接连 WiFi IP。
-- 驱动/工具均为绿色：桥接工具不写注册表配置，只在自己的 `.webview2_bridge/` 存放 WebView2 缓存。
 
 ### 绿色软件文件位置
 

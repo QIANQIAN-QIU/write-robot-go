@@ -1,5 +1,5 @@
-// Package wifidev shares the GRBL-over-WiFi discovery and address handling
-// used by both the main app and the WiFi-to-serial bridge tool.
+// Package wifidev implements the GRBL-over-WiFi discovery and address
+// handling used by the main app's WiFi device connection.
 package wifidev
 
 import (
