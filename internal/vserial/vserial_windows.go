@@ -187,6 +187,10 @@ func runSetupc(setupc string, timeout time.Duration, args ...string) (string, er
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, setupc, args...)
+	// setupc loads com0com.inf from its own directory (via SetupAPI); running
+	// it with the caller's cwd (e.g. the exe folder) fails with "SetupOpenInfFile
+	// ... com0com.inf: The system cannot find the file specified".
+	cmd.Dir = filepath.Dir(setupc)
 	hideWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	return string(out), err

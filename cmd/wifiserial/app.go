@@ -66,10 +66,21 @@ type CreatePairResult struct {
 }
 
 // CreateVirtualPair creates a new com0com null-modem pair with free COM names.
+// When com0com is not installed yet it first installs the bundled driver
+// (UAC prompt on non-elevated sessions), then creates the pair.
 func (a *App) CreateVirtualPair() (CreatePairResult, error) {
+	if a.pump.Snapshot().Running {
+		return CreatePairResult{Info: vserial.Detect()}, fmt.Errorf("桥接正在运行，请先停止桥接再创建串口对")
+	}
 	info := vserial.Detect()
 	if !info.Installed {
-		return CreatePairResult{Info: info}, fmt.Errorf("未检测到 com0com 虚拟串口驱动：请先安装 com0com，安装后点击「重新检测」")
+		if err := vserial.InstallDriver(2 * time.Minute); err != nil {
+			return CreatePairResult{Info: vserial.Detect()}, fmt.Errorf("未检测到 com0com 虚拟串口驱动，自动安装失败：%v", err)
+		}
+		info = vserial.Detect()
+	}
+	if !info.Installed {
+		return CreatePairResult{Info: info}, fmt.Errorf("com0com 驱动仍未就绪，请点击「重新检测」")
 	}
 	portA, portB := vserial.SuggestPair(info.Pairs)
 	if portA == "" || portB == "" {
@@ -79,6 +90,18 @@ func (a *App) CreateVirtualPair() (CreatePairResult, error) {
 		return CreatePairResult{Info: info}, err
 	}
 	return CreatePairResult{Info: vserial.Detect(), PortA: portA, PortB: portB}, nil
+}
+
+// UninstallDriver silently uninstalls the com0com driver after a UAC prompt.
+// The bridge must be stopped first so no COM port is held open.
+func (a *App) UninstallDriver() (vserial.Info, error) {
+	if a.pump.Snapshot().Running {
+		return vserial.Detect(), fmt.Errorf("桥接正在运行，请先停止桥接再卸载驱动")
+	}
+	if err := vserial.UninstallDriver(2 * time.Minute); err != nil {
+		return vserial.Detect(), err
+	}
+	return vserial.Detect(), nil
 }
 
 // StartBridge dials the WiFi writer and opens the serial port, then pumps bytes.

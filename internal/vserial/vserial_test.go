@@ -50,3 +50,15 @@ func TestSuggestPairAvoidsUsed(t *testing.T) {
 		t.Fatalf("SuggestPair returned used/equal ports: %q %q (used=%v)", a, b, used)
 	}
 }
+
+func TestEmbeddedInstallerPresent(t *testing.T) {
+	if !HasEmbeddedInstaller() {
+		t.Fatal("com0com installer is not embedded")
+	}
+	if len(embeddedInstaller) < 100*1024 {
+		t.Fatalf("embedded installer suspiciously small: %d bytes", len(embeddedInstaller))
+	}
+	if string(embeddedInstaller[:2]) != "MZ" {
+		t.Fatalf("embedded installer is not a PE executable (head=%q)", embeddedInstaller[:2])
+	}
+}

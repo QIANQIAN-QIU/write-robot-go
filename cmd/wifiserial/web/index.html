@@ -87,9 +87,10 @@
   </div>
 
   <div class="card">
-    <div class="card-title">② 虚拟串口 <span class="hint">依赖 com0com 虚拟串口驱动</span> <span class="chip" id="vChip">检测中…</span>
+    <div class="card-title">② 虚拟串口 <span class="hint">com0com 驱动已内置，可一键安装/卸载</span> <span class="chip" id="vChip">检测中…</span>
       <span style="margin-left:auto"></span>
       <button id="btnRedetect" style="height:26px;font-size:12px">重新检测</button>
+      <button id="btnUninstall" class="danger" style="height:26px;font-size:12px;display:none">卸载驱动</button>
       <button id="btnCreatePair" class="primary" style="height:26px;font-size:12px">自动创建串口对</button>
     </div>
     <div class="pair-list" id="pairList"></div>
@@ -128,7 +129,7 @@
 <script>
   const api = (m, ...a) => window.go.main.App[m](...a);
   const $ = (s) => document.querySelector(s);
-  state = { pairs: [], info: null, selSerial: '', selPeer: '', running: false, lastErrShown: '' };
+  state = { pairs: [], info: null, selSerial: '', selPeer: '', running: false, lastErrShown: '', busy: false };
 
   function toastErr(el, msg) { el.textContent = msg; el.classList.add('show'); }
   function clearErr(el) { el.classList.remove('show'); }
@@ -162,16 +163,24 @@
     state.info = info;
     const chip = $('#vChip');
     state.pairs = info.pairs || [];
+    const btnCreate = $('#btnCreatePair'), btnUn = $('#btnUninstall');
     if (!info.installed) {
-      chip.textContent = '未检测到 com0com'; chip.className = 'chip warn';
-      $('#btnCreatePair').disabled = true;
-      $('#vErr').textContent = '未检测到 com0com 虚拟串口驱动。Windows 需要驱动才能创建 COM 口：请先安装 com0com（免费开源），装好后点「重新检测」即可自动创建端口对；若你已用其它虚拟串口软件建好端口对，可在下方「手动选择端口」里直接选一端使用。';
-      $('#vErr').className = 'banner err show';
+      chip.textContent = '未检测到 com0com（可一键安装）'; chip.className = 'chip warn';
+      btnCreate.textContent = '安装驱动并创建串口对';
+      btnUn.style.display = 'none';
+      if (!state.busy) {
+        $('#vErr').textContent = '未检测到 com0com 虚拟串口驱动（安装包已内置在本程序中）。点击上方「安装驱动并创建串口对」会自动弹出管理员授权（UAC）并安装驱动、创建端口对；若你已用其它虚拟串口软件建好端口对，可在下方「手动选择端口」里直接选一端使用。';
+        $('#vErr').className = 'banner info show';
+      }
     } else {
       chip.textContent = 'com0com 已就绪'; chip.className = 'chip ok';
-      $('#btnCreatePair').disabled = false;
+      btnCreate.textContent = '自动创建串口对';
+      btnUn.style.display = '';
     }
     if (selectPair) { state.selSerial = selectPair; state.selPeer = ''; }
+    const stillThere = state.pairs.some((p) => (p.port_b || p.port_a) === state.selSerial &&
+      (!state.selPeer || (p.port_a || p.port_b) === state.selPeer));
+    if (!stillThere) { state.selSerial = ''; state.selPeer = ''; }
     renderPairs();
     if (!state.selSerial && state.pairs.length) {
       const p = state.pairs[state.pairs.length - 1];
@@ -239,19 +248,48 @@
 
   $('#btnCreatePair').onclick = async () => {
     const btn = $('#btnCreatePair');
+    const needInstall = !(state.info && state.info.installed);
+    state.busy = true;
     clearErr($('#vErr'));
-    btn.disabled = true; btn.textContent = '创建中…';
+    btn.disabled = true; btn.textContent = needInstall ? '安装驱动中…' : '创建中…';
+    if (needInstall) {
+      // Installing the kernel driver shows a UAC prompt and takes ~10-30 s.
+      $('#vErr').textContent = '正在请求管理员权限安装 com0com 驱动，请在弹出的 UAC 窗口点击「是」…';
+      $('#vErr').className = 'banner info show';
+    }
+    let errMsg = '', installedNow = false;
     try {
       const res = await api('CreateVirtualPair');
+      installedNow = needInstall;
       if (res && res.port_a) {
         state.selSerial = res.port_b; state.selPeer = res.port_a;
       }
-      await refreshVSerial(null);
-      await refreshManualPorts();
-    } catch (e) {
-      toastErr($('#vErr'), String(e));
+    } catch (e) { errMsg = String(e); }
+    state.busy = false;
+    await refreshVSerial(null);
+    await refreshManualPorts();
+    if (errMsg) toastErr($('#vErr'), errMsg);
+    else if (installedNow && state.selSerial) {
+      $('#vErr').textContent = `✓ 已安装 com0com 驱动并创建虚拟串口对：本程序用 ${state.selSerial}，其它软件用 ${state.selPeer}（115200 8N1）。`;
+      $('#vErr').className = 'banner ok show';
     }
-    btn.disabled = false; btn.textContent = '自动创建串口对';
+  };
+
+  $('#btnUninstall').onclick = async () => {
+    if (!confirm('确定卸载 com0com 虚拟串口驱动？\n\n卸载会删除所有虚拟串口对（包括本程序要用的 COM 口），其它写字机软件将无法再通过虚拟串口连接。')) return;
+    const btn = $('#btnUninstall');
+    state.busy = true;
+    clearErr($('#vErr'));
+    btn.disabled = true; btn.textContent = '卸载中…';
+    $('#vErr').textContent = '正在请求管理员权限卸载 com0com 驱动，请在弹出的 UAC 窗口点击「是」…';
+    $('#vErr').className = 'banner info show';
+    let errMsg = '';
+    try { await api('UninstallDriver'); } catch (e) { errMsg = String(e); }
+    state.busy = false;
+    btn.textContent = '卸载驱动';
+    await refreshVSerial(null);
+    await refreshManualPorts();
+    if (errMsg) toastErr($('#vErr'), errMsg);
   };
 
   // ---------- bridge ----------
@@ -299,9 +337,14 @@
         toastErr($('#errBanner'), '桥接已停止：' + st.last_error);
       }
     }
-    $('#btnStart').disabled = st.running;
+    const busy = !!state.busy;
+    const installed = !!(state.info && state.info.installed);
+    $('#btnStart').disabled = st.running || busy;
     $('#btnStop').disabled = !st.running;
-    $('#btnCreatePair').disabled = !(state.info && state.info.installed) || st.running;
+    $('#btnRedetect').disabled = busy;
+    $('#btnCreatePair').disabled = st.running || busy;
+    $('#btnUninstall').disabled = st.running || busy || !installed;
+    $('#btnUninstall').style.display = installed ? '' : 'none';
     $('#stToSerial').textContent = st.to_serial || 0;
     $('#stToWifi').textContent = st.to_wifi || 0;
     $('#stUptime').textContent = fmtUptime(st.uptime_sec || 0);
