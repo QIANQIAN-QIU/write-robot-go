@@ -96,8 +96,8 @@ wails build -o WriteRobotGo.exe
 # 构建串口模拟器
 go build -o build/bin/serialsim.exe ./cmd/serialsim
 
-# 构建 WiFi 转串口桥（给只支持串口的其它写字机软件用）
-go build -ldflags "-H=windowsgui" -o build/bin/WifiSerialBridge.exe ./cmd/wifiserial
+# 构建 WiFi 转串口桥（给只支持串口的其它写字机软件用；Wails 程序必须带 desktop,production 标签）
+go build -tags "desktop,production" -ldflags "-H=windowsgui" -o build/bin/WifiSerialBridge.exe ./cmd/wifiserial
 
 # 运行测试与静态检查
 go test ./...
