@@ -15,18 +15,19 @@ import (
 	"writerobot/internal/wifidev"
 )
 
-// BridgeApp exposes the WiFi-to-virtual-serial bridge to the Wails UI.
-type BridgeApp struct {
+// App exposes the WiFi-to-virtual-serial bridge to the Wails UI.
+// The type name must stay "App": Wails exposes bindings at window.go.main.App.
+type App struct {
 	ctx  context.Context
 	mu   sync.Mutex
 	pump *bridge.Pump
 }
 
-func NewBridgeApp() *BridgeApp { return &BridgeApp{pump: &bridge.Pump{}} }
+func NewApp() *App { return &App{pump: &bridge.Pump{}} }
 
-func (a *BridgeApp) startup(ctx context.Context) { a.ctx = ctx }
+func (a *App) startup(ctx context.Context) { a.ctx = ctx }
 
-func (a *BridgeApp) shutdown(ctx context.Context) { a.pump.Stop() }
+func (a *App) shutdown(ctx context.Context) { a.pump.Stop() }
 
 // BridgeState is polled by the frontend every ~500 ms.
 type BridgeState struct {
@@ -39,7 +40,7 @@ type BridgeState struct {
 	UptimeSec  int    `json:"uptime_sec"`
 }
 
-func (a *BridgeApp) GetState() BridgeState {
+func (a *App) GetState() BridgeState {
 	s := a.pump.Snapshot()
 	return BridgeState{
 		Running: s.Running, WifiAddr: s.WifiAddr, SerialPort: s.SerialPort,
@@ -49,13 +50,13 @@ func (a *BridgeApp) GetState() BridgeState {
 }
 
 // ListPorts lists COM ports currently registered on this PC.
-func (a *BridgeApp) ListPorts() []string { return engine.ListPorts() }
+func (a *App) ListPorts() []string { return engine.ListPorts() }
 
 // ScanWifi scans the LAN for GRBL devices answering on TCP 23.
-func (a *BridgeApp) ScanWifi() []wifidev.Device { return wifidev.Scan(0) }
+func (a *App) ScanWifi() []wifidev.Device { return wifidev.Scan(0) }
 
 // VSerialInfo reports whether com0com is installed and lists its pairs.
-func (a *BridgeApp) VSerialInfo() vserial.Info { return vserial.Detect() }
+func (a *App) VSerialInfo() vserial.Info { return vserial.Detect() }
 
 // CreatePairResult reports the new pair created by com0com.
 type CreatePairResult struct {
@@ -65,7 +66,7 @@ type CreatePairResult struct {
 }
 
 // CreateVirtualPair creates a new com0com null-modem pair with free COM names.
-func (a *BridgeApp) CreateVirtualPair() (CreatePairResult, error) {
+func (a *App) CreateVirtualPair() (CreatePairResult, error) {
 	info := vserial.Detect()
 	if !info.Installed {
 		return CreatePairResult{Info: info}, fmt.Errorf("未检测到 com0com 虚拟串口驱动：请先安装 com0com，安装后点击「重新检测」")
@@ -81,7 +82,7 @@ func (a *BridgeApp) CreateVirtualPair() (CreatePairResult, error) {
 }
 
 // StartBridge dials the WiFi writer and opens the serial port, then pumps bytes.
-func (a *BridgeApp) StartBridge(ip string, port int, serialPort string, baud int) error {
+func (a *App) StartBridge(ip string, port int, serialPort string, baud int) error {
 	h, p, err := wifidev.NormalizeTarget(ip, port)
 	if err != nil {
 		return err
@@ -111,4 +112,4 @@ func (a *BridgeApp) StartBridge(ip string, port int, serialPort string, baud int
 }
 
 // StopBridge stops the pump and releases both the TCP and serial handles.
-func (a *BridgeApp) StopBridge() { a.pump.Stop() }
+func (a *App) StopBridge() { a.pump.Stop() }

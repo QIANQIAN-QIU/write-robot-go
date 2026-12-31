@@ -23,7 +23,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	app := NewBridgeApp()
+	app := NewApp()
 	webviewData := filepath.Join(engine.AppDir(), ".webview2_bridge")
 	_ = os.MkdirAll(webviewData, 0755)
 	err = wails.Run(&options.App{
