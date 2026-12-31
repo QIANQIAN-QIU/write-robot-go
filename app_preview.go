@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"writerobot/internal/engine"
+	"github.com/QIANQIAN-QIU/writerobot-core/engine"
 )
 
 // layoutBundle is the shared result of one layout pass (lined or table mode).

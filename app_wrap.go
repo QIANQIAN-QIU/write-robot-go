@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"writerobot/internal/engine"
+	"github.com/QIANQIAN-QIU/writerobot-core/engine"
 )
 
 var reHardNewline = regexp.MustCompile(`\r\n|\r|\n`)

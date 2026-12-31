@@ -13,7 +13,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
-	"writerobot/internal/engine"
+	"github.com/QIANQIAN-QIU/writerobot-core/engine"
 )
 
 //go:embed all:frontend

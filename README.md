@@ -26,7 +26,7 @@
 - `Ctrl + 滚轮` 缩放纸面；主页快捷条提供字号、行距、每页行数、行对齐、逐字字号、所选文字对齐（靠上 / 居中 / 靠下 / 分散）。
 - 多页独立：输入、切页、设置均返回**当前页**预览，页面之间不串台；长文输入时视角稳定不跳动。
 
-### 排版与字形引擎（`internal/engine`）
+### 排版与字形引擎（共享模块 `writerobot-core/engine`）
 - `.gfont` 解析与写出：QQ TEA 16 轮 CBC 解密、Java UTF 元数据、ZIP 字形包、贝塞尔曲线采样。
 - 确定性伪随机流：MT19937（`pymath`）与 `_randbelow` / `getrandbits` 语义，保证相同参数下排版与 G-code 可复现。
 - 统一行定义契约：相邻横线之间成行，屏幕预览与 G-code 共用同一 `ProcessedChar.segments`，杜绝"所见非所写"。
@@ -45,19 +45,11 @@
 ## 目录结构
 
 ```
-go-wails/
+go-wails/                     # Windows 桌面壳 + Wails v2 界面（UI 只属于桌面）
 ├── main.go                    # Wails 入口，嵌入式前端资源与 WebView2 配置
-├── app*.go                    # 应用控制器：Bootstrap / 预览 / 软换行 / 设备 / 文件
+├── app*.go                    # 桌面应用控制器：Bootstrap / 预览 / 软换行 / 设备 / 文件
+├── wifi.go                    # 桌面 WiFi 连接（使用共享 wifidev）
 ├── internal/
-│   ├── engine/                # 排版、字体、G-code、GRBL、串口、规则、固件
-│   │   ├── gfont.go           # .gfont 加解密与解析
-│   │   ├── pipeline.go        # 统一排版管线（预览与 G-code 共用）
-│   │   ├── table_layout.go    # 表格排版
-│   │   ├── rowdefs.go         # 行定义与多页行坐标
-│   │   ├── grbl.go            # GRBL 协议与发送状态机
-│   │   ├── serial_windows.go  # Win32 串口
-│   │   ├── pymath/rand.go     # 确定性 MT19937 伪随机流
-│   │   └── settings.go        # 绿色路径与 setting.ini
 │   └── store/store.go         # SQLite 模板 / 线条 / 预设（modernc.org/sqlite）
 ├── frontend/                  # 纯静态 HTML / CSS / JS，无 npm 构建步骤
 │   ├── index.html
@@ -68,8 +60,22 @@ go-wails/
 │   ├── serialsim/             # 串口 / TCP 模拟器与笔迹绘图校验
 │   └── verify/                # G-code 与线段校验工具
 ├── installer/WriteRobotGo.iss # Inno Setup 安装脚本
-└── go.mod / go.sum / wails.json
+└── go.mod / go.sum / wails.json    # go.mod 用 replace 指向 ../../writerobot-core
+
+共享 Go 核心（同父目录 `../writerobot-core`，桌面与 Android 共用唯一一份）：
+├── engine/                    # 排版、字体、G-code、GRBL、串口、规则、固件、模拟校验
+│   ├── gfont.go               # .gfont 加解密与解析
+│   ├── pipeline.go            # 统一排版管线（预览与 G-code 共用）
+│   ├── table_layout.go        # 表格排版
+│   ├── rowdefs.go             # 行定义与多页行坐标
+│   ├── grbl.go                # GRBL 协议与发送状态机
+│   ├── serial_windows.go      # Win32 串口（桌面用）
+│   ├── pymath/rand.go         # 确定性 MT19937 伪随机流
+│   └── settings.go            # 绿色路径与 setting.ini
+└── wifidev/                   # GRBL over WiFi 地址规范化、探测与局域网扫描
 ```
+
+> 桌面 UI（`frontend/`）与 Android UI（`../write-robot-android/app/src/main/assets/www/index.html`）各自独立，只共享 `writerobot-core` 的 Go 代码。
 
 ---
 
@@ -164,7 +170,7 @@ go vet ./...
 排查时可用下面的命令在真实设备上验证串口参数与 GRBL 握手（无设备或端口被占用时测试会自动跳过）：
 
 ```bash
-go test -v -run "TestOpenSerialDCBLayout|TestGRBLRealDeviceHandshake" ./internal/engine
+cd ../writerobot-core && go test -v -run "TestOpenSerialDCBLayout|TestGRBLRealDeviceHandshake" ./engine
 ```
 
 ---

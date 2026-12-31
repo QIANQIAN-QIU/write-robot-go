@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"writerobot/internal/wifidev"
+	"github.com/QIANQIAN-QIU/writerobot-core/wifidev"
 )
 
 // WifiDevice is one LAN host that answered the GRBL status query on TCP 23.

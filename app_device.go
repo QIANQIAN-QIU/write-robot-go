@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"writerobot/internal/engine"
+	"github.com/QIANQIAN-QIU/writerobot-core/engine"
 )
 
 // ListPorts returns available COM ports.

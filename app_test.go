@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"writerobot/internal/engine"
+	"github.com/QIANQIAN-QIU/writerobot-core/engine"
 )
 
 func newTestApp(t *testing.T) *App {

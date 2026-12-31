@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"writerobot/internal/engine"
+	"github.com/QIANQIAN-QIU/writerobot-core/engine"
 )
 
 // TestGRBLWorkerToSimulatorEndToEnd feeds G-code produced by the app's own

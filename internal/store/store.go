@@ -14,7 +14,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"writerobot/internal/engine"
+	"github.com/QIANQIAN-QIU/writerobot-core/engine"
 )
 
 // Store wraps the SQLite connection shared by templates, presets, firmware and fonts.

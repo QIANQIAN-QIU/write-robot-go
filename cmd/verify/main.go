@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"writerobot/internal/engine"
+	"github.com/QIANQIAN-QIU/writerobot-core/engine"
 )
 
 func main() {

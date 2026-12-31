@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"writerobot/internal/engine"
+	"github.com/QIANQIAN-QIU/writerobot-core/engine"
 )
 
 type Segment struct {
